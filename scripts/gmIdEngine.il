@@ -2105,19 +2105,19 @@ procedure(gmIdSpPlan(cfg tag spectreCommand rootFolder)
       error("gmId backend: the %s CDF callback functions are not loaded in this Virtuoso session yet (%s). Open the Edit Properties form of any %s instance once (or start Create Instance with %s/%s and cancel), then press Validate again. (Device parameters: Model, W and L only needs no callbacks.)\n"
         cfg['deviceLibrary] buildString(missing " ") cfg['nmosCell] cfg['deviceLibrary] cfg['nmosCell]))
     onDisk = makeTable('gmIdSpRunGeometries nil)
+    ; An existing run keeps its settings. When the form's differ, the plan
+    ; names the differences (batch['otherSettings]) and has no W/L to run:
+    ; Validate shows them like "nothing to run", and gmIdSpStart refuses it.
     when(existing
       info = gmIdSpReadRunConfig(runDir)
       onDisk = gmIdSpRunGeometries(runDir)
       diffs = append(gmIdSpRunDifferences(info cfg spec entries)
-                gmIdSpModeDifference(info modes onDisk))
-      when(diffs
-        error("gmId backend: run %s already exists with other settings: %s. Use a new run name, or set them back to add W/L to %s.\n"
-          tag buildString(diffs "; ") tag)))
+                gmIdSpModeDifference(info modes onDisk)))
     ; Every W/L of the form once, in form order, except those already done.
     index = 0
     total = 0
     done = 0
-    foreach(geometry cfg['geometryPairs]
+    foreach(geometry if(diffs then nil else cfg['geometryPairs])
       index = index + 1
       name = gmIdSpGeoName(geometry)
       unless(member(name seen)
@@ -2155,6 +2155,7 @@ procedure(gmIdSpPlan(cfg tag spectreCommand rootFolder)
     batch['geometryTotal] = total
     batch['alreadyDone] = done
     batch['nothingToDo] = null(jobs)
+    batch['otherSettings] = diffs
     batch['libraryMissing] = libraryMissing
     batch['benchCell] = strcat("gmId_" tag)
     batch['scratchCell] = strcat("gmId_" tag "_tmp")
@@ -2273,6 +2274,9 @@ procedure(gmIdSpStart(batch)
       error("gmId backend: a run is already active.\n"))
     unless(batch && batch['status] == "PLANNED"
       error("gmId backend: start requires a freshly planned run.\n"))
+    when(batch['otherSettings]
+      error("gmId backend: run %s already exists with other settings: %s. Use a new run name, or set them back to add W/L to %s.\n"
+        batch['tag] buildString(batch['otherSettings] "; ") batch['tag]))
     when(batch['nothingToDo]
       error("gmId backend: run %s already has all %d W/L of the form; nothing to run. Add W/L, or use a new run name.\n"
         batch['tag] batch['geometryTotal]))

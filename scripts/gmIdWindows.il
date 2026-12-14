@@ -1821,11 +1821,13 @@ procedure(gmIdMainFormReady()
 ; ---------------------------------------------------------------------------
 
 ; kind: 'normal (no shade), 'attention (light red), 'success (light green).
-procedure(gmIdMainStatus(message @optional (kind 'normal))
+; ciwText: what the CIW gets instead of the message (when the message
+; repeats an *Error* the CIW already shows).
+procedure(gmIdMainStatus(message @optional (kind 'normal) ciwText)
   gmIdMainState['status] = message
   gmIdMainState['statusKind] = kind
   gmIdMainShowStatus()
-  printf("gmId app: %s\n" message)
+  printf("gmId app: %s\n" if(stringp(ciwText) then ciwText else message))
   t
 )
 
@@ -1833,7 +1835,11 @@ procedure(gmIdMainShowStatus()
   let((message progress)
     when(gmIdMainFormReady()
       message = if(stringp(gmIdMainState['status]) then gmIdMainState['status] else "")
-      progress = gmIdMainProgress()
+      ; The bar belongs to the run: shown while it is active and with its
+      ; final message, until the next Validate or change of settings.
+      progress = when(gmIdMainState['showProgress] ||
+                      (gmIdMainState['batch] && eq(gmIdMainState['batch] gmIdSpState['active]))
+                   gmIdMainProgress())
       gmIdStatusSet(gmIdMainForm 'statusField gmIdMainState['statusHtml]
         message gmIdMainState['statusKind] progress)
       when(gmIdMainState['statusHtml] && gmIdMainState['instantiated]
@@ -1876,6 +1882,7 @@ procedure(gmIdMainDirty()
     ; 7 Dec showed nine such lines in a row)
     unless(gmIdMainState['status] == "Settings changed: press Validate (Build and run validates too)."
       gmIdMainStatus("Settings changed: press Validate (Build and run validates too)." 'attention))
+    unless(gmIdSpState['active] gmIdMainState['showProgress] = nil)
     ; kept for the next Virtuoso session
     gmIdMainRemember())
   t
@@ -2164,52 +2171,63 @@ procedure(gmIdMainCheck()
     plan = gmIdSpPlan(cfg gmIdMainState['requestedTag]
       gmIdMainForm->spectreCommand->value gmIdMainForm->resultsFolder->value)
     gmIdMainState['plan] = plan
-    if(plan['nothingToDo] then
-      gmIdMainForm->summaryField->value = sprintf(nil "Run %s already has all %d W/L of the form."
-        plan['tag] plan['geometryTotal])
-      gmIdMainStatus(sprintf(nil "Run %s already has every W/L of the form: nothing to run. Add widths or lengths, or press New name for a new run."
-        plan['tag]) 'attention)
-    else
-      gmIdMainForm->summaryField->value = gmIdMainPlanText(plan)
-      printf("gmId app: Spectre program %L is %s (%s).\n" gmIdMainForm->spectreCommand->value
-        plan['spectre] if(plan['spectreVersion] then plan['spectreVersion] else "version unknown"))
-      foreach(note gmIdMainDeviceNote(cfg)
-        printf("gmId app: NOTE %s.\n" note))
-      gmIdMainStatus(sprintf(nil "Validation passed: %d W/L %s run %s, %s. Spectre %s, mode %s (%s). Press Build and run."
-        length(plan['jobs]) if(plan['existingRun] then "to add to" else "in new")
-        plan['tag] gmIdMainCornerPhrase(plan)
-        gmIdSpSpectreLabel(plan['spectre] plan['spectreVersion])
-        plan['spectreMode] plan['spectreModeSource]) 'success))
+    cond(
+      (plan['otherSettings]
+        gmIdMainForm->summaryField->value = sprintf(nil "Run %s has other settings: %s."
+          plan['tag] buildString(plan['otherSettings] "; "))
+        gmIdMainStatus(sprintf(nil "Run %s already exists with other settings: %s. Press New name for a new run, or set them back to add W/L to %s."
+          plan['tag] buildString(plan['otherSettings] "; ") plan['tag]) 'attention))
+      (plan['nothingToDo]
+        gmIdMainForm->summaryField->value = sprintf(nil "Run %s already has all %d W/L of the form."
+          plan['tag] plan['geometryTotal])
+        gmIdMainStatus(sprintf(nil "Run %s already has every W/L of the form: nothing to run. Add widths or lengths, or press New name for a new run."
+          plan['tag]) 'attention))
+      (t
+        gmIdMainForm->summaryField->value = gmIdMainPlanText(plan)
+        printf("gmId app: Spectre program %L is %s (%s).\n" gmIdMainForm->spectreCommand->value
+          plan['spectre] if(plan['spectreVersion] then plan['spectreVersion] else "version unknown"))
+        foreach(note gmIdMainDeviceNote(cfg)
+          printf("gmId app: NOTE %s.\n" note))
+        gmIdMainStatus(sprintf(nil "Validation passed: %d W/L %s run %s, %s. Spectre %s, mode %s (%s). Press Build and run."
+          length(plan['jobs]) if(plan['existingRun] then "to add to" else "in new")
+          plan['tag] gmIdMainCornerPhrase(plan)
+          gmIdSpSpectreLabel(plan['spectre] plan['spectreVersion])
+          plan['spectreMode] plan['spectreModeSource]) 'success)))
     plan
   )
 )
 
 procedure(gmIdMainValidate()
-  let((outcome)
+  let((outcome problem)
     cond(
       (gmIdMainState['busy] nil)
       (!gmIdMainFormReady() printf("gmId app: open the Characterization window with gmIdMainShow() first.\n") nil)
       (t
         gmIdMainState['busy] = t
         gmIdMainState['plan] = nil
+        unless(gmIdSpState['active] gmIdMainState['showProgress] = nil)
         gmIdMainRemember()
         outcome = errset(gmIdMainCheck() t)
         gmIdMainState['busy] = nil
         if(outcome then
           car(outcome)
         else
-          gmIdMainForm->summaryField->value = "Validation failed (see the CIW)."
-          gmIdMainStatus("Validation failed: read the CIW error just above. Nothing was created."
-            'attention)
+          ; The window shows the reason; the CIW has it as the *Error* above.
+          problem = gmIdErrorText()
+          gmIdMainForm->summaryField->value = "Validation failed: nothing was created."
+          gmIdMainStatus(if(problem then sprintf(nil "Validation failed: %s Nothing was created." problem)
+                         else "Validation failed: read the CIW error just above. Nothing was created.")
+            'attention "Validation failed (the *Error* above): nothing was created.")
           nil)))
   )
 )
 
 procedure(gmIdMainRun()
-  let((plan tag outcome)
+  let((plan tag outcome problem)
     plan = gmIdMainValidate()
     cond(
       (!plan nil)
+      (plan['otherSettings] nil)
       (plan['nothingToDo] nil)
       (t
         outcome = errset(gmIdSpStart(plan) t)
@@ -2219,13 +2237,17 @@ procedure(gmIdMainRun()
           gmIdMainState['plan] = nil
           gmIdMainState['timerPending] = nil
           gmIdMainState['timerSerial] = gmIdMainState['timerSerial] + 1
+          gmIdMainState['showProgress] = t
           gmIdMainStatus(sprintf(nil "Run %s: %d W/L started%s. Spectre runs in the background."
             tag length(gmIdMainState['batch]['jobs])
             if(plan['existingRun] then sprintf(nil " (added to the %d it had)" plan['alreadyDone]) else "")))
           gmIdMainUpdate()
           gmIdMainSchedule()
         else
-          gmIdMainStatus("The run was not started: read the CIW error just above." 'attention))))
+          problem = unless(outcome gmIdErrorText())
+          gmIdMainStatus(if(problem then sprintf(nil "The run was not started: %s" problem)
+                         else "The run was not started: read the CIW error just above.")
+            'attention "The run was not started (the *Error* above)."))))
     tag
   )
 )

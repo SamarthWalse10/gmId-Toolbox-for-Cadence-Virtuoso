@@ -19,6 +19,44 @@ procedure(gmIdToolboxRevision() "2.0.0")
 ; The Toolbox folder
 ; ---------------------------------------------------------------------------
 
+; The message of the error errset caught last, read from errset.errset
+; (its fifth element holds the "*Error* ..." text), without "*Error* ", the
+; "gmId backend: " style prefix and trailing newlines; nil when unreadable.
+; Lets a window show the reason of a failure instead of pointing at the CIW.
+procedure(gmIdErrorText()
+  let((name info data text)
+    name = stringToSymbol("errset.errset")
+    info = when(boundp(name) symeval(name))
+    data = when(listp(info) && length(info) >= 5 nth(4 info))
+    ; one or two terms: the first string that has a message in it
+    foreach(item cond((stringp(data) list(data)) (listp(data) data) (t nil))
+      when(!text && stringp(item)
+        text = gmIdErrorTrim(item)))
+    text
+  )
+)
+
+; "*Error* gmId backend: message\n" -> "message"; nil when nothing is left.
+procedure(gmIdErrorTrim(text)
+  let((cut i)
+    when(strlen(text) >= 7 && substring(text 1 7) == "*Error*"
+      text = if(strlen(text) > 7 then substring(text 8) else ""))
+    while(text != "" && member(substring(text 1 1) list(" " "\t" "\n" "\r"))
+      text = if(strlen(text) > 1 then substring(text 2) else ""))
+    when(strlen(text) > 6 && substring(text 1 4) == "gmId"
+      i = 5
+      while(!cut && i < min(strlen(text) 32)
+        when(substring(text i 2) == ": " && pcreMatchp("^gmId[A-Za-z ]*$" substring(text 1 i - 1))
+          cut = i + 2)
+        i = i + 1)
+      when(cut && cut <= strlen(text)
+        text = substring(text cut)))
+    while(text != "" && member(substring(text strlen(text) 1) list("\n" "\r" " " "\t"))
+      text = if(strlen(text) > 1 then substring(text 1 strlen(text) - 1) else ""))
+    unless(text == "" text)
+  )
+)
+
 ; <toolbox>: the folder above the scripts folder gmIdToolbox.il was loaded
 ; from. Without the loader (a file loaded by itself) it is the Virtuoso
 ; working directory.

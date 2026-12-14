@@ -377,18 +377,20 @@ Buttons (left to right)
 Status area (the box at the bottom)
   The last message (also printed in the CIW), in the window's normal text colour,
   with a badge in front of it:
-    red  !     needs your attention: settings changed (press Validate), a
-               validation error, a failed or stopped run
+    red  !     needs your attention: settings changed (press Validate), nothing
+               to run, a run name whose run has other settings, a validation
+               error (its reason; the CIW has it as an *Error* line), a failed
+               or stopped run
     green OK   success: validation passed (with the Spectre path and version it
                will use), run finished, all W/L passed
     no badge   information, for example the progress of a run
   During a run a progress bar sits at its right: green = W/L passed, red = W/L
   failed, grey = still to do, and the percentage done in white in its middle (it
   stays in the middle whatever the colours under it). After the run the bar keeps
-  its final value. The box is three lines high and grows with a longer message (up
-  to twelve lines), the window with it, so the whole message is always shown; during
-  a run it only grows, so the window does not jump with each progress message. Any
-  message is also in the CIW.
+  its final value until the next Validate or change of settings. The box is three
+  lines high and grows with a longer message (up to twelve lines), the window with
+  it, so the whole message is always shown; during a run it only grows, so the
+  window does not jump with each progress message. Any message is also in the CIW.
 
 What the CIW shows during a run
   gmId run run_03: STARTED 17 W/L, Idc 0.5 uA..5 mA, log 100/decade (401 points), 27 C.
@@ -669,7 +671,7 @@ Precision
 
 == 10. Troubleshooting
 
-"run run_03 already exists with other settings: VDD 2.5 V (now 1.8 V); ..."
+"Run run_03 already exists with other settings: VDD 2.5 V (now 1.8 V); ..."
     A run keeps one set of settings (one corner too). Set them back to add W/L to it,
     or press New name.
 "Run ... already has every W/L of the form: nothing to run"
@@ -763,8 +765,8 @@ A W/L fails at once and spectre_console.log mentions a licence
 "GOLDEN_CHECK ... CLOSE" or "MISMATCH"
     Read the "worst value" line below it. Your reference values need the same
     Spectre mode, bias and model files (section 9).
-"Validation failed: read the CIW error just above"
-    The CIW line just above names the setting that needs changing.
+"Validation failed: ..." or "The run was not started: ..."
+    The message names the setting to change (in the CIW: an *Error* line).
 The window or the gm/Id Toolbox menu disappeared
     Type gmIdMainShow(), or load the Toolbox again (safe whenever no run is
     active). Loading a new version replaces the windows and keeps their fields.
