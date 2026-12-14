@@ -1,0 +1,17 @@
+# Files the gm/Id Toolbox writes in its own folder (user guide, section 2).
+# They belong to whoever runs the Toolbox, not to the repository.
+/runs/
+/settings.txt
+/settings.txt.tmp
+/load.log
+/device_report_*.txt
+
+# Your reference values (user guide, section 9). They come from your PDK's
+# models, so they never go into the repository.
+/golden_values.txt
+
+# The author's local files (tests, tools and notes), kept in this folder but
+# never published.
+/dev/
+/tools/
+/CHANGELOG.md

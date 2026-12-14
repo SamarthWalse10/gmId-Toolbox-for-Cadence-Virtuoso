@@ -1,0 +1,4 @@
+# Virtuoso reads these files on Linux: keep Linux (LF) line endings in the
+# repository and in every copy, also when the files are committed from Windows.
+* text=auto eol=lf
+*.png binary

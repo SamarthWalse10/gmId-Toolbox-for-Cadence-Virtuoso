@@ -1,0 +1,997 @@
+gm/Id TOOLBOX  --  USER GUIDE  (version 2.0.0, December 2026)
+Samarth Walse -- https://github.com/SamarthWalse10/gmId-Toolbox-for-Cadence-Virtuoso
+
+This guide explains what the gm/Id Toolbox does, how to install it, every file it
+uses, every field, button and message of its three windows, how to read the plots,
+where results are stored and what to do when something fails.
+
+Reading it inside Virtuoso
+  CIW menu gm/Id Toolbox > User guide..., the Help button (bottom right) of each
+  window, or gmIdHelp() in the CIW. Choose a topic at the top, or step through
+  them with "< Previous topic" and "Next topic >". "Whole guide in a text window"
+  shows the complete text at once.
+Reading it outside Virtuoso
+  It is the plain-text file gmId_toolbox/scripts/USER_GUIDE.txt.
+
+Topics
+   1. Overview: what the Toolbox does
+   2. Installation, folders and files
+   3. Quick start
+   4. Characterization window: fields
+   5. Characterization window: buttons, Plan, status area and the CIW log
+   6. Plot dashboard: fields and buttons
+   7. The plotted quantities and how to use them
+   8. Results on disk, runs and deleting
+   9. Golden checks, Spectre mode and precision
+  10. Troubleshooting
+  11. CIW commands
+  12. How it works inside (for maintainers)
+  13. Devices, model files, corners and limits
+
+Words used in this guide
+  <toolbox>   the Toolbox folder, gmId_toolbox (it holds scripts/ and runs/)
+  W/L         one width and length pair (one device size)
+  run         a named set of W/L simulated with the same settings (run_01 ...)
+  bench       the small test schematic the Toolbox draws for a run
+  CIW         Virtuoso's Command Interpreter Window (the main Virtuoso window)
+
+== 1. Overview: what the Toolbox does
+
+The gm/Id method sizes transistors from a few simulated ratios instead of square-law
+equations: gm/Id (how much transconductance each ampere of bias buys), gm/gds
+(intrinsic gain), Id/W (current per unit width) and gm/cgg or fT (speed). The gm/Id
+Toolbox simulates those curves for the NMOS and PMOS devices of your PDK, entirely
+inside Virtuoso, and plots them in ViVA, with the usual names and formulas of the
+method and their units.
+
+The three windows (CIW menu gm/Id Toolbox)
+  Characterization...   the settings of a run; Validate, Build and run, Stop
+  Plot dashboard...     plots the results of any run in ViVA; Export CSV; Delete run
+  User guide...         this guide
+
+Runs
+  A run is a name (run_01, run_02, ...), one set of settings and every W/L written
+  in the Widths and Lengths fields. Build and run simulates the W/L the run does not
+  have yet: with a new run name all of them; with the name of an existing run (same
+  settings) only the ones you added. Each run has one folder on disk, named after
+  it, and one bench schematic in your bench library.
+
+What one run does, for each W/L
+  1. Sizes a small test bench: one NMOS and one PMOS, each with its gate tied to its
+     drain (diode-connected), a bias current source for each, a supply VDD and two
+     body-bias sources, drawn the way a designer draws it (VDD rail on top, ground
+     rail below). The run's schematic is the cell gmId_<run> in the bench library.
+  2. Sets W and L: tsmcN65 devices through the PDK's own CDF callbacks, exactly as
+     if you had typed them in Edit Properties; devices of any other PDK by their
+     model, W and L alone ("generic", section 13). The saved bench is read back.
+  3. Writes a Spectre deck from that schematic and runs Spectre directly (no ADE).
+     The deck sweeps the bias current Idc, the same current through both devices:
+     by default 0.5 uA to 5 mA with 100 points per decade.
+  4. Reads the operating point at every sweep point (Id, gm, gds, cgg, Vgs, Vds, Vbs,
+     Vth, Vdsat), checks every point, and computes the seven quantities of the gm/Id
+     method (gm/Id, gm/gds, gm/cgg, Id/W, gm/W, gds/Id, Vov) plus fT.
+  5. Saves everything in <results folder>/<run>/W<w>_L<l>/ (for example W5u_L280n)
+     and, when the run ends, shows it in the plot dashboard: PMOS on the left, NMOS
+     on the right. Export CSV writes nmos_LUT.csv and pmos_LUT.csv for MATLAB or
+     Python (one row per sweep point).
+The W/L of a run are simulated one after another in the background; Virtuoso stays
+usable.
+
+The electrical experiment
+  NMOS: source at ground, body at "NMOS VBS", gate = drain, and the current Idc is
+  pushed into the drain from VDD.
+  PMOS: source at VDD, body at VDD + "PMOS VBS", gate = drain, and the current Idc is
+  pulled out of the drain to ground.
+  So for both devices Vds = Vgs: each sweep point is the bias that a diode-connected
+  transistor settles to at that current. The current sources are ideal, so VDD does
+  not change any operating point; it only marks where a real supply would run out.
+  Points where |Vgs| goes above VDD (high currents in short or narrow devices) are
+  kept and reported with a NOTE line; the dashboard can stop the curves there.
+
+What it changes, and what it never touches
+  It creates: the bench library if it does not exist yet, one bench cell per run, one
+  folder per run under the results folder, and in the Toolbox folder settings.txt
+  (the fields of its windows) and load.log. It deletes only its own temporary bench
+  cell gmId_<run>_tmp after use, and a run you delete yourself with Delete run...
+  (section 8). It never edits the PDK and never runs ADE or maestro.
+
+Scope
+  Devices: four-terminal MOS cells of any PDK. tsmcN65 cells with nch_25's CDF
+  (nch_25 / pch_25 tested in Virtuoso; core nch/pch, LVT, HVT, 3.3 V, _mac ...) are
+  sized through their PDK callbacks; any other cell (gpdk045 nmos1v/pmos1v, gpdk180
+  nmos/pmos, tsmcN65 RF cells, tsmcN28 nch_mac/pch_mac, other PDKs) by its model, W
+  and L. The process corners found in the PDK's model files (the typical one by
+  default); 27 C; one finger; multiplier 1; a log-spaced (N points per decade) or
+  linear current grid of 2..100000 points. Section 13 says what is automatic and
+  what each way needs.
+
+== 2. Installation, folders and files
+
+Download (once)
+  On the Linux machine where you run Virtuoso, in a folder you can write to (for
+  example ~/cadence_designs), with git:
+    git clone \
+      https://github.com/SamarthWalse10/gmId-Toolbox-for-Cadence-Virtuoso.git \
+      gmId_toolbox
+  The last word makes the folder gmId_toolbox. Without git: on the repository
+  page, Code > Download ZIP; unzip it and rename the folder
+  gmId-Toolbox-for-Cadence-Virtuoso-main to gmId_toolbox. Note the folder's
+  absolute path (cd gmId_toolbox ; pwd); this guide calls it <toolbox>. Nothing
+  has to be installed or compiled.
+
+Loading it for one session (CIW)
+  In the CIW (the Command Interpreter Window that opens with Virtuoso) type, with
+  your own absolute path:
+    load("/home/<you>/cadence_designs/gmId_toolbox/scripts/gmIdToolbox.il")
+  The CIW then shows:
+    gm/Id Toolbox 2.0.0 READY. Folder <toolbox> (runs/, settings.txt, load.log).
+    gm/Id Toolbox: windows and user guide in the CIW menu gm/Id Toolbox ...
+    gm/Id Toolbox: Spectre found: <the spectre that will run>
+  the menu "gm/Id Toolbox" appears in the CIW and the Characterization window
+  opens. The first time a device library is shown, a line
+    gmId models: corners of <library>, ...: tt ss ff sf fs (<model file>).
+  lists the corners found in its model files.
+
+Loading it in every session (.cdsinit)
+  Add this line to your .cdsinit (in the folder you start Virtuoso from, or in
+  your home folder; make the file if there is none):
+    loadi("/home/<you>/cadence_designs/gmId_toolbox/scripts/gmIdToolbox.il")
+  loadi() is load() that, when an error happens while the file loads, prints it
+  in the CIW and carries on, so the lines after it in .cdsinit still run. Each
+  time Virtuoso starts, the menu is added and the Characterization window opens.
+  To get only the menu, put this line before it:
+    gmIdToolboxNoWindow = t
+  Loading again in a running session (after an update) is safe whenever no run is
+  in progress: the windows are replaced and keep their fields.
+
+The repository
+  gmId_toolbox/                the Toolbox folder, <toolbox> in this guide
+    README.md                  the repository's front page
+    .gitignore                 keeps the files the Toolbox makes out of git
+    .gitattributes             keeps Linux line endings in every copy
+    scripts/                   the program; the only folder Virtuoso loads
+      gmIdToolbox.il           the loader: the only file you load
+      gmIdSupport.il           shared support: folders, typed numbers, settings
+      gmIdModels.il            model files and process corners
+      gmIdDevices.il           device sizing and the bench schematic
+      gmIdEngine.il            Spectre runs, results, checks, CSV, CIW commands
+      gmIdWindows.il           the three windows and the CIW menu
+      USER_GUIDE.txt           this guide
+    docs/images/               pictures of the windows (README.md)
+
+Files the Toolbox makes in <toolbox> (yours; .gitignore keeps them out of git)
+    runs/                      your runs, one folder each (section 8)
+    settings.txt               the fields of the windows, kept between sessions
+                               (section 5)
+    load.log                   what the five files printed while loading;
+                               rewritten at each load (read it when loading stops)
+    device_report_<lib>.txt    written by gmIdDeviceReport() (section 11)
+    golden_values.txt          reference values you may write (section 9)
+  The bench library (default gmId_characterization) is a normal Virtuoso library.
+  If Build and run creates it, it is made in the folder Virtuoso was started from,
+  added to its cds.lib and attached to the device library's technology.
+
+Updating
+  git pull in <toolbox> (or download the ZIP again and copy its scripts/ folder
+  over yours), then restart Virtuoso or load gmIdToolbox.il again. Your runs/,
+  settings.txt and golden_values.txt are not touched.
+
+Removing
+  Delete the load or loadi line from .cdsinit and delete <toolbox> (your runs are
+  in its runs/ folder). The bench cells stay in the bench library until you
+  delete them.
+
+Requirements
+  Virtuoso with Spectre (developed and tested on IC25.1 with Spectre 25.1; older
+  releases are untested). Spectre in the PATH of the shell that starts Virtuoso
+  ("which spectre" prints a path), or its path typed in Advanced options >
+  Spectre program. Write access to <toolbox>.
+
+== 3. Quick start
+
+First run
+  1. Load the Toolbox (section 2). The Characterization window opens.
+  2. To start small, keep one width and one or two lengths, for example
+     Widths (m) "5u" and Lengths (m) "0.28u 0.34u". Corner (in Advanced options) is
+     the typical one of the PDK's model files: tt, or NN for gpdk180.
+  3. Press Validate. The status area at the bottom shows a green OK badge:
+     "Validation passed: 2 W/L in new run run_01 ...", with the Spectre release it
+     will use. Nothing has been created yet.
+  4. Press Build and run. A progress bar at the right of the status area fills up,
+     the percentage done in its middle; the CIW shows STARTED, then
+     "W = 5 um, L = 280 nm PASS" for each W/L (and a GOLDEN_CHECK line if you have
+     reference values, section 9).
+  5. When the run ends, the plot dashboard opens on run_01 with gm/gds versus gm/Id:
+     PMOS in the left half of the graph window, NMOS in the right half.
+
+Every W/L at once
+  Put back the default Widths and Lengths (17 W/L), press New name, Validate, Build
+  and run. Or keep the run name run_01: Build and run then adds the 15 W/L run_01
+  does not have yet and skips the two it has.
+
+A family of curves
+  In the dashboard: Run = the run, Device = NMOS (or PMOS, or Both), X axis = Vov,
+  Y axis = gm/gds. The Lengths list starts with up to six evenly spaced lengths
+  selected; select others to add or remove curves.
+
+Design charts in a few clicks
+  X axis = gm/Id, Y axis = Id/W (or gm/gds, or gm/cgg): one curve per selected
+  length, PMOS and NMOS side by side (section 7 explains how to read them).
+
+Your own scripts (MATLAB, Python)
+  Press Export CSV in the dashboard: the folder it names (<run>/csv) holds
+  nmos_LUT.csv and pmos_LUT.csv, one row per sweep point (section 8).
+
+After restarting Virtuoso
+  Load the Toolbox and open the plot dashboard: every run in the results folder is
+  in its Run list, and choosing one reads it from disk (no simulation needed).
+
+== 4. Characterization window: fields
+
+The Characterization window (gm/Id Toolbox > Characterization..., or gmIdMainShow())
+is titled "gm/Id Toolbox - Characterization". Its fields are in four frames, then
+the Advanced options section, the Plan line, five buttons and the status area.
+Nothing happens until you press Validate or Build and run; editing a field only
+clears the previous plan (the status area shows a red "!" badge until the next
+Validate). Every field is kept for your next Virtuoso session (section 5).
+
+Frame "Devices"
+Device library   PDK library that holds the transistors (tsmcN65, gpdk045, gpdk180,
+                 tsmcN28 or any other). Changing it refreshes the NMOS/PMOS lists
+                 (also re-read whenever the window is shown) and the Corner list,
+                 and selects nch_25/pch_25, else the first cells whose names say n-
+                 and p-channel. Validate checks both cells (section 13); a cell the
+                 Toolbox cannot use is refused with the reason and a
+                 gmIdDeviceReport(...) command to send.
+Bench library    Your library for the bench schematics (default
+                 gmId_characterization). If it exists it is used as it is; if not,
+                 Build and run creates it and attaches it to the device library's
+                 technology. Validate only says "will be created".
+NMOS cell        n-channel MOS cell: nch_25 (default), nch_lvt, nmos_rf ...
+                 (tsmcN65), nmos1v (gpdk045), nmos (gpdk180), any PDK's. A name that
+                 says p-channel (pch, pmos, pfet) is refused; a name that says
+                 neither is accepted, and the first W/L checks it.
+PMOS cell        p-channel MOS cell: pch_25 (default), pmos1v, pmos ... The same
+                 rules. For 1 V core devices set VDD to 1.0 (gpdk045's nmos1v and
+                 pmos1v; gpdk180's are 1.8 V): VDD only decides where the
+                 |Vgs| > VDD note starts.
+
+Frame "Run"
+Run name         Name of the run, for example run_03: letters, digits and _,
+                 starting with a letter, at most 40 characters. It names the results
+                 folder <Results folder>/<run>/ and the bench cell gmId_<run>.
+                   new name          a new run with every W/L of the form
+                   existing run      the W/L the run does not have yet (failed or
+                                     never run ones included), with the same
+                                     settings; any other setting is refused with
+                                     the list of differences
+New name         (button) fills in the next free run_NN (no folder, no cell yet).
+Results folder   Where runs are saved: <folder>/<run>/W<w>_L<l>/... Default:
+                 <toolbox>/runs. The dashboard lists the runs of this folder. Any
+                 absolute path of your own is kept as typed.
+
+Frame "Bias and sizes"
+VDD (V)          Supply of the two bias current sources. It is NOT the drain voltage
+                 (in this bench Vds = Vgs), and with ideal current sources it does not
+                 change any operating point. Points where |Vgs| exceeds VDD are kept;
+                 the run prints a NOTE with the current where that starts.
+NMOS VBS (V)     Body-to-source voltage of the NMOS (its source is ground). 0 = no
+                 body effect; a negative value = reverse body bias.
+PMOS VBS (V)     Body-to-source voltage of the PMOS (its source is VDD). 0 = no body
+                 effect; a positive value = reverse body bias.
+Widths (m)       Transistor widths, one per length group, separated by spaces or
+                 commas. Unit suffixes such as n, u, m are allowed: "5u 30u 200u".
+Lengths (m)      One group of lengths per width; groups are separated by ";".
+                 Group k is used with width k. The default has 3 groups: 5 lengths
+                 with 5u, 8 with 30u and 4 with 200u, which makes 17 W/L:
+                    W = 5 um     L = 0.28 0.34 0.40 0.46 0.52 um
+                    W = 30 um    L = 0.58 0.64 0.70 0.76 0.82 0.88 0.94 1 um
+                    W = 200 um   L = 1.5 2 2.5 3 um
+                 Every W/L written here is part of the run; a W/L written twice is
+                 refused.
+
+Frame "Drain-current sweep" (the bias current, the same for NMOS and PMOS)
+Start (A), Stop (A)
+                 First and last current, such as 0.5u and 5m.
+Step             The list in front of the last box says how to read it:
+                   Log (pts/decade)   default; a whole number of points per decade,
+                                      such as 100 or 2000: Idc = Start * 10^(k/N).
+                                      Stop must be on that grid (Validate names the
+                                      nearest value). 0.5u / 5m / 100 = 401 points.
+                   Linear (A)         a current step, such as 50u or 5m. If Stop is
+                                      between two grid points, the sweep ends at the
+                                      last one below it and the Plan line says so.
+                 Switching the choice puts a value of that kind in the box (100, or
+                 5u). Points allowed: 2..100000 per W/L. The same current puts a
+                 narrow device deeper into strong inversion than a wide one.
+
+Advanced options  (the triangle, or the button beside it, shows or hides them)
+                 Rarely changed. The window opens the section by itself when one of
+                 them is not at its default, so nothing hidden changes a run.
+  Corner         Process corner of the models: the corners of the device library's
+                 model files, typical first (tsmcN65: tt ss ff sf fs; gpdk180: NN SS
+                 FF SF FS; tsmcN28: tt ss ff sf fs, sections top_tt ...); default the
+                 typical one. Validate makes the model plan for it (section 13); a
+                 run records it and takes W/L of its own corner only. With Model
+                 files: their corners (greyed out if they name none).
+  Device parameters  How the two devices get their W and L (section 13):
+                   Automatic          default: tsmcN65 cells through their PDK
+                                      callbacks; any other cell by its model, W and
+                                      L ("generic")
+                   Model, W and L only  every cell the generic way
+  Model files    Blank (default): the model plan for Corner (section 13). Or the
+                 files to include instead, "path [section]" separated by ";":
+                   /pdk/models/spectre/models.scs tt; /pdk/.../res.scs
+                 A section naming a corner follows Corner (top_tt -> top_ss); a file
+                 without a section gets its section for Corner. Absolute paths (or
+                 ~/...); a deck's include line (include "path" section=tt) works.
+  Spectre program  Which Spectre program runs every W/L (directly, not through ADE).
+                 Pick or type:
+                   spectre            default: the first "spectre" in the PATH of
+                                      the shell that started Virtuoso
+                   /.../SPECTRE251/tools.lnx86/bin/spectre
+                                      that program; other releases beside it
+                                      (SPECTRE231 ...) are listed too
+                   any absolute path  another installation or a site wrapper
+                 Validate shows its version ("spectre -W") and full path; both go
+                 to the run configuration and each W/L's manifest.
+  Spectre mode   How Spectre runs. "Same as ADE" (default) follows ADE's own setting
+                 (APS, Spectre X or plain Spectre), so the numbers match your ADE
+                 simulations. You can also force APS, Spectre X (CX) or Spectre
+                 (classic). See section 9.
+
+== 5. Characterization window: buttons, Plan, status area and the CIW log
+
+Plan       (read-only line) Filled in by Validate: how many W/L will run (and, for
+           an existing run, how many it has already), the corner (or "your model
+           files"), the sweep, a memory estimate, where the sweep ends if Stop is
+           between grid points, and whether the bench library will be created.
+           "Settings changed: press Validate." after any change.
+
+Buttons (left to right)
+  Validate          Check every setting without creating anything: devices, bench
+                    library name, run name (and, for an existing run, that its
+                    settings are the same), sweep grid, the PDK's model files (the
+                    plan for Corner, or Model files), the PDK callbacks (tsmcN65),
+                    the Spectre program and mode. It prints a NOTE for each generic
+                    device (its model and deck parameters). The first Validate of a
+                    session also prints the model-discovery block (section 13).
+  Build and run     Validate again, create the bench library if needed, then
+                    simulate the planned W/L one at a time in the background. Each
+                    W/L: size the bench > write the deck > run Spectre > read and
+                    check every point > save > golden check. Until one W/L has
+                    passed, a failure stops the run; after that a failed W/L is
+                    recorded and the run continues. While a run is in progress the
+                    fields and these buttons are greyed out.
+  Stop              (Only during a run.) Let the W/L in progress finish; start no
+                    more. Build and run with the same run name continues later.
+  Plot dashboard    Open the plot dashboard (section 6).
+  Reset to defaults...
+                    After a Yes/No question ("gm/Id Toolbox - Reset to defaults"),
+                    put every field back to its default (run name: the next free
+                    run_NN; Corner: the typical one; Advanced options closed). The
+                    values the fields had are printed in the CIW first. Runs,
+                    results and libraries are not touched.
+  Close / Help      (Virtuoso's own row) Close hides the window (reopen it from the
+                    menu or with gmIdMainShow()); Help opens this guide.
+
+Status area (the box at the bottom)
+  The last message (also printed in the CIW), in the window's normal text colour,
+  with a badge in front of it:
+    red  !     needs your attention: settings changed (press Validate), a
+               validation error, a failed or stopped run
+    green OK   success: validation passed (with the Spectre path and version it
+               will use), run finished, all W/L passed
+    no badge   information, for example the progress of a run
+  During a run a progress bar sits at its right: green = W/L passed, red = W/L
+  failed, grey = still to do, and the percentage done in white in its middle (it
+  stays in the middle whatever the colours under it). After the run the bar keeps
+  its final value. The box is three lines high and grows with a longer message (up
+  to twelve lines), the window with it, so the whole message is always shown; during
+  a run it only grows, so the window does not jump with each progress message. Any
+  message is also in the CIW.
+
+What the CIW shows during a run
+  gmId run run_03: STARTED 17 W/L, Idc 0.5 uA..5 mA, log 100/decade (401 points), 27 C.
+    RESULTS=".../runs/run_03"
+    SPECTRE=".../spectre" MODEL_ENTRIES=46 CORNER=tt
+    SPECTRE_MODE=Spectre X (CX) (same as ADE (uniMode Spectre X))
+  gmId run run_03: W = 5 um, L = 280 nm (1/17): building bench and deck...
+  gmId run run_03: W = 5 um, L = 280 nm: Spectre started (401 points); log ...
+  gmId run run_03: W = 5 um, L = 280 nm PASS (1/17 done). NMOS gm/Id=<at Start>..<at Stop>
+      The a..b ranges are the values at the first (Start) and last (Stop) current.
+    NOTE: |Vgs| exceeds VDD=2.5 V from Idc = <current> (NMOS), <current> (PMOS); ...
+      Only when it happens: the samples are kept (section 4, VDD).
+    NOTE: the channel current is below Idc from Idc = <current> (NMOS, up to 1.8%) ...
+      Only at high bias: part of Idc leaves through the gate or bulk; the samples
+      are kept and gm/Id uses the channel current (section 10).
+    NOTE: beyond |Vgs| = VDD the model leaves its valid range from Idc = ...
+      A check failed beyond VDD: the W/L passes, its plots and CSV stop there.
+    GOLDEN_CHECK run_03/W5u_L280n vs 5u/280n: 16 values, ... -> MATCH
+      Only W/L that have reference values in your golden_values.txt (section 9).
+  gmId run run_03: RUN_PASS -- 17 passed, 0 failed, 0 not run.
+  Final states: RUN_PASS; RUN_DONE_WITH_FAILURES (some W/L failed); RUN_FAILED (a
+  W/L failed before any passed, or every W/L was outside the model's size range);
+  RUN_STOPPED (Stop). gmIdRunStatus() prints the state of the active or last run.
+  "Validation passed" appears twice when you press Validate and then Build and run:
+  the run validates again before it creates anything.
+
+Fields kept between sessions
+  Every field of section 4 (Advanced options open or closed too), and the plot
+  dashboard's Run, Device, X axis, Y axis and "Stop curves at |Vgs| = VDD", are
+  written to <toolbox>/settings.txt whenever one changes (a typed field when you
+  leave it), at Validate and when Virtuoso exits. In a new session the windows start
+  as you left them, run name included, and the status area says so. With that run
+  name, Validate adds only the W/L the run does not have yet; press New name for a
+  new run. A value that no longer fits (a library that is gone) leaves its field at
+  the default. Reset to defaults... puts every field back; deleting settings.txt
+  resets both windows.
+
+== 6. Plot dashboard: fields and buttons
+
+The plot dashboard ("gm/Id Toolbox - Plot dashboard") opens after a run, from the
+menu gm/Id Toolbox > Plot dashboard..., with the Characterization window's Plot
+dashboard button, or with gmIdShowDashboard(). It is an interactive plotter:
+choose a run, the devices and the lengths; every change redraws the graph.
+The graph is drawn in a ViVA window behind the dashboard: after each change the
+dashboard comes back in front, so you can keep choosing (click the graph to bring it
+forward).
+
+Frame "What to plot"
+Run        Every run of the results folder (and of this session). Default: the run
+           just simulated, else the one shown last (in this session or the last
+           one). A run that is not in memory is read from disk when you choose it.
+Device     Both (PMOS | NMOS)   default: the graph window is split in two, PMOS
+                                left and NMOS right, each half with its own title
+                                (both in one graph if ViVA cannot split it)
+           NMOS, PMOS           one device, one graph
+X axis, Y axis
+           The quantities on the two axes, with units (section 7): gm/Id, gm/gds,
+           gm/cgg, Id/W, gm/W, gds/Id, Vov, then Vgs, Vth and Vdsat. Defaults
+           X axis = gm/Id, Y axis = gm/gds. Each sweep point becomes one (X, Y)
+           point, so a curve is traced in current order. With X axis = gm/Id a
+           curve runs from the right (low current) to the left.
+
+Frame "Curves"
+Lengths    The run's W/L, shortest length first ("L = 280 nm"; "L = 280 nm,
+           W = 5 um" when a length was simulated at more than one width). Several
+           can be selected (Ctrl-click adds or removes one, Shift-click a range);
+           each selected one is one curve. Every time a run is shown, the list
+           starts with all lengths if there are at most six, else six evenly
+           spaced ones, round(linspace(1, N, 6)). The graph is
+           redrawn 0.6 s after your last click.
+Select all lengths   (button) selects every length of the run (choosing the run
+           again brings back the six evenly spaced ones).
+Stop curves at |Vgs| = VDD   (check box)
+           Unticked (default): every sample. Ticked: each
+           curve stops at the last point where |Vgs| is still within VDD. Either
+           way a curve stops where its model leaves its valid range (section 10).
+
+Frame "Run details" (read-only lines)
+Summary         W/L shown of the run's total, the NMOS / PMOS cells, the Spectre
+                mode, "simulated this session" or "read from disk", and the run's
+                folder.
+Bias and sweep  VDD, both body biases, temperature, corner, the reminder that
+                Vds = Vgs, the current range, grid and number of points, and where
+                |Vgs| passes VDD.
+
+Buttons (left to right)
+  Plot                Draw the selection again in the dashboard's graph window.
+  Plot in new window  Draw in a NEW ViVA window and keep the previous one, to
+                      compare.
+  Export CSV          Write nmos_LUT.csv and pmos_LUT.csv for every W/L of the run,
+                      one row per sweep point (section 8).
+  Delete run...       Delete the selected run after a Yes/No question ("gm/Id
+                      Toolbox - Delete run"; section 8).
+  Refresh runs        Read the results folder again (after a run made elsewhere).
+Status area    What was drawn ("gm/gds vs gm/Id: run_01, 3 lengths, Both (PMOS |
+               NMOS), 6 curve(s)."); a red "!" badge when something needs
+               attention (a plot that failed, no length selected), a green "OK"
+               badge after an export or a delete. It grows with a long message, as
+               in the Characterization window.
+Close hides the dashboard; Help opens this guide. Run, Device, X axis, Y axis and
+the |Vgs| box are kept for your next session; the Lengths list always starts with
+the default selection.
+
+Titles, legends and axes
+  Title    "PMOS - gm/gds vs gm/Id" (device - Y vs X), followed by what is drawn in
+           parentheses, for example "(run_03, 6 lengths)".
+  Legend   "L = 280 nm", "L = 1.5 um": lengths below 0.99 um in nm, others in um.
+  Axes     name and units, for example "gm/Id (1/V)" and "gm/gds (V/V)".
+
+Working in the ViVA window
+  The usual ViVA tools work in each half: zoom, log axes (Axis menu), markers
+  (Marker menu), the eye icon in the legend hides a curve, and the File menu saves
+  or exports. If PMOS and NMOS appear one below the other, choose Graph > Layout >
+  Horizontal in that window (section 10).
+
+== 7. The plotted quantities and how to use them
+
+All values come from Spectre's operating point of each device at each sweep point.
+Names, formulas and signs are the usual ones of the gm/Id method: Id is the magnitude
+|Id| (always positive); gm, gds and cgg are positive; Vgs, Vth, Vds, Vbs and Vdsat
+keep Spectre's sign (negative for the PMOS).
+
+The seven quantities of the gm/Id method
+  gm/Id   (1/V)    gm / Id: transconductance efficiency. Highest in weak inversion
+                   (typically 20-30 at 27 C; the limit is 1/(n*UT)), roughly
+                   10-20 in moderate inversion, lower in strong inversion. The main
+                   design variable.
+  gm/gds  (V/V)    gm / gds: intrinsic gain of one transistor (here at Vds = Vgs).
+  gm/cgg  (rad/s)  gm / cgg: transit angular frequency, a speed measure;
+                   fT = (gm/cgg) / (2*pi).
+  Id/W    (A/m)    Id / W: current density; 1 A/m = 1 uA/um. It sets the width:
+                   W = Id / (Id/W).
+  gm/W    (S/m)    gm / W: transconductance per unit width.
+  gds/Id  (1/V)    gds / Id: output conductance per ampere (1 / Early voltage).
+  Vov     (V)      overdrive: Vgs - Vth for the NMOS, |Vgs| - |Vth| for the PMOS;
+                   negative in weak inversion.
+Also in the X/Y lists
+  Vgs, Vth, Vdsat  (V)   gate-source, threshold and saturation voltages as the model
+                   reports them (signed; negative for the PMOS).
+Computed but not in the lists (gmIdPlotResult and the CSV files can use them)
+  fT      (Hz)     gm / (2*pi*cgg): transit frequency.
+  Id      (A)      drain current, |Id|.
+  gm, gds (S)      transconductance and output conductance.
+  cgg     (F)      total gate capacitance.
+  Vds, Vbs (V)     drain-source (= Vgs in this bench) and body-source voltages.
+
+High currents
+  At the top of the default range (5 mA) short or narrow devices can need |Vgs| of
+  several volts; such points are outside the device's rating, are reported in a NOTE
+  line, and can be hidden with "Stop curves at |Vgs| = VDD".
+
+Reading the standard charts (one width, several lengths, X axis = gm/Id)
+  Y = Id/W     current density versus efficiency, one curve per length. For a chosen
+               gm/Id, read Id/W. Longer L needs less current density for the same
+               gm/Id, so it needs a wider transistor for the same current.
+  Y = gm/gds   gain versus efficiency: longer L gives more gain.
+  Y = gm/cgg   speed versus efficiency: shorter L and lower gm/Id are faster.
+  Moving left (lower gm/Id) means stronger inversion: faster but less efficient.
+
+Sizing example (numbers read from this PDK's curves)
+  Wanted: an NMOS with gm = 1 mS, L = 0.58 um, chosen gm/Id = 15 1/V.
+    Id = gm / (gm/Id) = 1 mS / 15 = 66.7 uA.
+    The W = 30 um, L = 0.58 um curve gives Id/W of about 1.6 A/m at gm/Id = 15.
+    W = Id / (Id/W) = 66.7 uA / 1.6 A/m = about 42 um.
+  Then read gm/gds and fT at the same gm/Id on the other charts.
+Note: Id/W carries over between widths only approximately; narrow devices (5 um
+here) behave differently, so read the curves of a width close to the one you need.
+
+== 8. Results on disk, runs and deleting
+
+<Results folder>/                  default <toolbox>/runs (beside scripts/)
+  <run>/                           for example run_03
+    gmId_run_config.txt            every setting of the run: devices, bench library,
+                                   bench cell, VDD, VBS, sweep, Spectre and its mode,
+                                   model files and corner, every W/L; one "extended"
+                                   line each time Build and run added W/L to the run
+    gmId_run_summary.txt           final status, start and finish time and result of
+                                   each W/L of the last Build and run
+    csv/                           written by Export CSV (a later export: csv_02, ...)
+      nmos_LUT.csv, pmos_LUT.csv   one row per sweep point, see below
+    W<w>_L<l>/                     one folder per W/L, for example W5u_L280n,
+                                   W200u_L1p5u (1p5u = 1.5 um)
+      gmId_result.txt              manifest: everything needed to read it back
+      netlist/input.scs            the Spectre deck written by the Toolbox (a normal
+                                   text file; its header says how to re-run it)
+      gmId_sweep_save.scs          which operating-point values Spectre saves
+      launch_spectre.sh            exactly how Spectre was started
+      psf/                         Spectre's results; psf/spectre.out is Spectre's log
+      spectre_console.log          Spectre's console output
+      spectre_process.log          output of the launch script
+      gmId_detail.log              bench sizing, deck checks and data checks in detail
+      gmId_events.log              time-stamped steps of this W/L
+    W<w>_L<l>_failed_1/            an earlier failed attempt of that W/L, kept when
+                                   Build and run tried it again
+Bench library: one schematic per run, gmId_<run>, sized for the run's first W/L.
+The other W/L are sized in a temporary cell gmId_<run>_tmp (same circuit), whose
+netlist is read back and checked before it is deleted; each deck's header names it.
+
+Reading runs back
+  After a restart nothing has to be reloaded by hand: choosing a run in the
+  dashboard reads its passed W/L from disk (the same per-point checks run again).
+  gmIdReloadResults() reads every run at once; gmIdLoadRun("run_03") one run. The CIW
+  reports: gmId reload: N loaded, N already in memory, N not PASS (skipped), N failed.
+
+CSV export
+  Export CSV in the dashboard, or gmIdExportCsv("run_03"), writes every W/L of the
+  run: header L,W,ID,VGS,GM,GDS,VTH,CGG, one row per sweep point, widths in order and
+  the lengths of each width in order, numbers in %g, SI units (m, A, V, S, F).
+  ID = |Id|; VGS, GM, GDS, VTH and CGG as Spectre reports them (VGS and VTH negative
+  for the PMOS). MATLAB (readtable) and Python (pandas.read_csv) read them as they
+  are. Each export goes to a new folder; nothing is overwritten.
+
+Deleting a run
+  Dashboard: choose the run, press Delete run... and answer Yes. CIW:
+  gmIdDeleteRun("run_03"). This removes, and cannot be undone:
+    - the run's folder <Results folder>/<run>/ with everything in it (every W/L,
+      PSF data, CSV exports, logs, configuration);
+    - its bench cells in the run's bench library: gmId_<run> and gmId_<run>_tmp;
+    - its results in memory (the run leaves the dashboard's list).
+  It refuses a running run, and a folder whose configuration names another run.
+  A bench cell that is open in a window may refuse to go: the CIW then says so;
+  close it and delete it in the Library Manager. Nothing else is touched.
+  How the folder goes: it is first MOVED into the hidden folder
+  <Results folder>/.gmId_trash/ (so the run and its name are free at once), then
+  removed. On an NFS disk, files this Virtuoso session has read (Spectre data of a
+  run you plotted) stay open until Virtuoso exits; NFS keeps them as hidden .nfs
+  files, which cannot be removed yet. They wait in .gmId_trash (the CIW says how
+  many) and are removed the next time a run is deleted or the dashboard is opened
+  after a restart.
+
+== 9. Golden checks, Spectre mode and precision
+
+Golden checks (reference values you supply)
+  A golden check compares a finished W/L with operating-point values you trust, for
+  example from your own ADE simulation of the same device at the same bias. The
+  Toolbox holds no such numbers itself: they come from your PDK's models, so they
+  belong to you and your PDK licence. Write them in <toolbox>/golden_values.txt
+  (.gitignore keeps the file out of the repository); without the file there is no
+  golden check. One item per line; "#" starts a comment; numbers may carry SPICE
+  suffixes (5u, 280n):
+    devices <library> <NMOS cell> <PMOS cell>   for the blocks after it (optional)
+    bias <VDD> <NMOS VBS> <PMOS VBS>            volts, for the blocks after it
+                                                (optional)
+    size <W> <L> [label]                        starts a block (label: shown in
+                                                the CIW, default <W>/<L>)
+    <current> <nmos|pmos> <quantity> <value>    one value of the block
+  quantity: gm gds cgg vgs vth vdsat gmOverId gmOverGds, or any quantity name of
+  gmIdPlotResult() (section 11); values as Spectre reports them (signed Vgs, Vth for
+  the PMOS). For example:
+    devices myPdk nch pch
+    bias 1.2 0 0
+    size 5u 280n
+    0.5u nmos gmOverId 25.1
+    50u  nmos gmOverId 9.7
+  Every W/L whose size, devices and bias match a block is compared at the block's
+  currents that are on the run's grid. The CIW prints
+    GOLDEN_CHECK <run>/<W/L> vs <label>: N values, max deviation x percent -> MATCH
+  with MATCH (largest deviation at most 0.2 percent), CLOSE (at most 2 percent) or
+  MISMATCH; anything but MATCH also prints the worst value. MATCH means the whole
+  chain (bench, PDK sizing, models, Spectre, data reading) reproduces your
+  reference. A line of the file that cannot be read is named once in the CIW and
+  skipped. gmIdGoldenCheck("run_03/W5u_L340n") repeats a check.
+
+Spectre mode
+  Plain (classic) Spectre and its APS and Spectre X modes give very slightly
+  different operating points for the same circuit: up to about 0.3 percent in gm/Id
+  at high current density in short devices, much less in wide ones. "Same as ADE"
+  follows ADE's own setting (spectre.turboOpts uniMode), so the curves match what
+  ADE gives you. Every result remembers its mode (dashboard Summary line,
+  gmId_result.txt).
+
+Precision
+  Spectre solves each point to its normal tolerance (reltol 1e-3). The first point of
+  a sweep starts from scratch and can sit up to about 0.1 percent off the requested
+  current; the following points are solved to about 1e-7. Every point is checked:
+  current within 1 percent, Vds = Vgs within 1 mV, body bias and signs. Points with
+  |Vgs| above VDD are kept and reported (section 4, VDD).
+
+== 10. Troubleshooting
+
+"run run_03 already exists with other settings: VDD 2.5 V (now 1.8 V); ..."
+    A run keeps one set of settings (one corner too). Set them back to add W/L to it,
+    or press New name.
+"Run ... already has every W/L of the form: nothing to run"
+    Add widths or lengths, or press New name for a new run.
+"could not create library ..."
+    The cds.lib of the Virtuoso start folder is not writable. Create the library in
+    the Library Manager (File > New > Library) and run again.
+"... already exists but run folder ... does not"
+    A bench cell of that name is left in the library from a deleted folder. Press New
+    name, or delete the cell in the Library Manager.
+"... has no gmId_run_config.txt, so it is not a gm/Id run folder"
+    A folder of that name exists in the results folder; choose another run name.
+"the <library> CDF callback functions are not loaded in this Virtuoso session yet"
+    (tsmcN65) Open the Edit Properties form of any instance of the NMOS cell once
+    (or start Create > Instance with that cell and Cancel), then Validate again. Or
+    set Device parameters (Advanced options) to "Model, W and L only".
+"schCreateWire is not callable"
+    Open any schematic in the Schematic Editor once, then Build and run again.
+"Spectre "spectre" not found in Virtuoso's PATH"
+    Start Virtuoso from a shell where "which spectre" works, or pick or type the
+    absolute path in Spectre program (Advanced options).
+"WARNING: the window settings could not be saved to ..."
+    The Toolbox folder is not writable (or the disk is full). The fields are kept for
+    this session only; nothing else is affected.
+The windows do not start with the default values
+    They start as you left them (section 5). Press Reset to defaults... or delete
+    <toolbox>/settings.txt.
+"the NMOS cell X is named as a p-channel device" (or the PMOS cell as n-channel)
+    Swap the cells: the name says the other channel type.
+"<lib>/<cell> has 5 terminals ...; the bench connects four" or "... is netlisted
+with the terminals ..., but its symbol has ..."
+    The bench connects drain, gate, source and bulk; a device with more terminals
+    (some deep n-well devices) does not fit it.
+"<lib>/<cell> has no Spectre simInfo", "... cannot tell which model it netlists",
+"none of its Spectre instance parameters ... is recognizably its width" or "... is
+not given in meters"
+    The Toolbox cannot write that cell's deck statement (section 13). The message
+    ends with a gmIdDeviceReport(...) command: its file shows what the Toolbox reads
+    in the cells (attach it when you report the problem).
+"device parameters NMOS callbacks, PMOS callbacks (now generic, generic)"
+    A run's W/L are all sized one way: use a new run name, or set Device parameters
+    back.
+"Model files: ..."
+    The entry named is not "path [section]", not absolute, or not a file.
+"... allows 2..100000 per W/L"
+    Increase the linear step, or use fewer points per decade.
+"with 100/dec the stop current must be start*10^(k/100) ..."
+    Use the nearest value the message names (5m with the default Start 0.5u).
+"NOTE=DESIGNER_DRAWING_DOES_NOT_FIT ..." in a detail log
+    The PDK's symbols are shaped differently; the bench was drawn with labelled stubs
+    instead (same circuit and netlist). Please report the message above it.
+"W = ..., L = ... FAILED ... Spectre exited with status ..."
+    The CIW shows Spectre's ERROR lines (from <W/L folder>/psf/spectre.out) and a
+    HINT. "SFE-23 ... undefined model or subcircuit": the model files or section do
+    not define the device's model; try another Corner or type them in Model files.
+    Build and run with the same run name tries the failed W/L again.
+"CMI-2440 ... does not fit the given lmax-lmin, wmax-wmin ... range"
+    That W/L is outside every bin of the device's model (RF devices accept only
+    some finger widths and lengths). MODEL_BINS below it lists the bins' L and W
+    ranges, or says that the model file has none in plain text (see the PDK's
+    documentation). The run goes on with the other W/L; remove the out-of-range
+    ones from the form.
+"no automatic PDK model plan for corner ss"
+    The discovery block above it lists the model files found (CANDIDATE lines when
+    several fit equally). Choose another Corner, or type the PDK's corner file in
+    Model files (/pdk/models/spectre/models.scs; Corner picks its section).
+"NOTE the bench schematic could not be built ... Both devices are generic"
+    Not an error: generic devices need no bench, the deck is written from the
+    settings. Report the error above it if you want the bench drawn.
+"missing swept M0.gm: the results have no M0:gm ..."
+    The model is a subcircuit with its transistor inside (not an inline
+    subcircuit), or it names that operating-point value otherwise. Report it with
+    psf/spectre.out and the device report (gmIdDeviceReport).
+A W/L fails at once and spectre_console.log mentions a licence
+    Choose another Spectre mode (Advanced options: APS, Spectre X, classic).
+"NOTE: |Vgs| exceeds VDD=... from Idc = ..."
+    Not an error: at those currents the device needs more than VDD. The samples are
+    kept (they are valid operating points with ideal sources). Tick "Stop curves at
+    |Vgs| = VDD" in the dashboard to stop the curves there, or lower Stop.
+"NOTE: the channel current is below Idc from Idc = ..."
+    Not an error: at high bias part of Idc flows through the gate or bulk (gate
+    tunnelling, impact ionization). Kept at the top of the sweep; gm/Id and Id/W
+    use the channel current. Lower Stop to leave those points out.
+"NOTE: beyond |Vgs| = VDD the model leaves its valid range from Idc = ..."
+    Not an error: a sample beyond VDD failed a check (gm not positive, say);
+    the device's valid data end there. Plots and CSV stop there.
+"REJECTED_SAMPLE ... drain-current magnitude" (or gm/gds/cgg not positive ...)
+    Below VDD: the model gave an impossible value; look for warnings in
+    psf/spectre.out and report it with gmId_detail.log. At the first sample
+    ("check that X is an n-channel device"): wrong channel type or model files.
+"GOLDEN_CHECK ... CLOSE" or "MISMATCH"
+    Read the "worst value" line below it. Your reference values need the same
+    Spectre mode, bias and model files (section 9).
+"Validation failed: read the CIW error just above"
+    The CIW line just above names the setting that needs changing.
+The window or the gm/Id Toolbox menu disappeared
+    Type gmIdMainShow(), or load the Toolbox again (safe whenever no run is
+    active). Loading a new version replaces the windows and keeps their fields.
+A run looks stuck
+    gmIdRunStatus() in the CIW; gmIdResumeRun() re-arms the queue; gmIdAbortRun()
+    stops at once.
+PMOS and NMOS appear one below the other instead of side by side
+    In that graph window choose Graph > Layout > Horizontal. The dashboard creates its
+    windows with that layout; it cannot change a window that is already open.
+"ViVA could not make two subwindows, so both devices share one graph"
+    ViVA refused a second subwindow. Choose Device = NMOS or PMOS for separate graphs.
+A run made from another Virtuoso is missing from the Run list
+    Press Refresh runs; check that the Results folder of the Characterization
+    window is the same.
+Loading stops with "gm/Id Toolbox: loading stopped at ..." or "... is missing"
+    The error is at the end of <toolbox>/load.log. A missing file means an
+    incomplete download: download the repository again (section 2).
+Reporting a problem
+  Open an issue on the Toolbox's GitHub page,
+    https://github.com/SamarthWalse10/gmId-Toolbox-for-Cadence-Virtuoso/issues
+  with the CIW lines, load.log (if loading failed) or the W/L's gmId_detail.log
+  and psf/spectre.out, and for a device problem the gmIdDeviceReport() file.
+  Leave out what your PDK licence does not let you share (model files, model
+  parameters). More detail: gmId_detail.log and gmId_events.log of each W/L.
+
+== 11. CIW commands
+
+The windows do the same; these are for scripts and quick checks. Arguments in [ ]
+are optional.
+  gmIdMainShow()                         open the Characterization window
+  gmIdShowDashboard(["run_03"])          open the plot dashboard (optionally on a run)
+  gmIdHelp(["dashboard"])                open this guide (optionally at a topic: a
+                                         number such as "6" or any word of a title)
+  gmIdRunStatus(["run_03"])              status of the active, last or named run
+  gmIdStopRun()                          stop after the W/L in progress (= Stop)
+  gmIdAbortRun()                         stop now; kills the running Spectre
+  gmIdResumeRun()                        re-arm the run queue if a timer was lost
+  gmIdLoadRun("run_03" ["/path/runs"])   read one run from disk
+  gmIdReloadResults(["run_03"] ["/path/runs"])
+                                         read saved results (all runs by default)
+  gmIdDeleteRun("run_03" ["/path/runs"]) delete a run: folder, bench cells, memory
+  gmIdDeviceReport(["lib" "nmos" "pmos"])
+                                         read-only report of a device pair (default:
+                                         the Characterization window's): CDF,
+                                         simInfo, how each cell is sized, its
+                                         terminals and deck statement, why a cell is
+                                         refused, model files; written to
+                                         <toolbox>/device_report_<lib>.txt
+  gmIdDiscoverModels(["ss"])             the model discovery block with the full
+                                         default and selected lists (Validate prints
+                                         them in one line each); default: the corner
+                                         of the last Validate
+  gmIdModelCorners("lib" [t])            the corners the Corner list offers for a
+                                         library (t: read its model files again)
+  gmIdListResults()                      list the results in memory
+  gmIdPlotResult("run_03/W30u_L580n" "gmOverId" "idOverW" "NMOS")
+                                         quick plot of one W/L in a new window
+      quantity names: gmOverId gmOverGds gmOverCgg idOverW gmOverW gdsOverId vov
+                      ft id gm gds cgg vgs vth vds vbs vdsat
+      devices: "Both" (PMOS | NMOS side by side, the default), "Both on one graph",
+               "NMOS", "PMOS"
+  gmIdExportCsv(["run_03"] ["/path"])    write nmos_LUT.csv / pmos_LUT.csv of a run
+                                         (default: the last result's run) to
+                                         <run>/csv, or to /path/csv
+  gmIdGoldenCheck("run_03/W5u_L340n")    repeat the golden comparison (section 9)
+  gmIdFindSpectre(["spectre"])           show which Spectre executable is used and
+                                         its version (spectre -W)
+Results live in gmIdSpState['results], a table keyed "run/W<w>_L<l>"; each result
+holds its settings and, per device ('M0 = NMOS, 'M1 = PMOS), DR waveforms versus
+the bias current.
+
+== 12. How it works inside (for maintainers)
+
+Files and load order
+  gmIdToolbox.il loads the five files below in this order and writes what they print
+  to <toolbox>/load.log. It refuses to load while a run, a bench build or a plot is
+  in progress. Every file is standard C-style SKILL; each starts with a header that
+  lists its sections.
+    gmIdSupport.il   gmIdToolboxRevision(), gmIdToolboxFolder(), library and cell
+                     lists, typed-number parsing (never evaluated), window settings
+    gmIdModels.il    model discovery and corners (prefix gmIdMd)
+    gmIdDevices.il   1. bench schematic (gmIdBc), 2. device sizing (gmIdGeo),
+                     3. bench cells per W/L (gmIdGp), 4. netlist reading (gmIdNl)
+    gmIdEngine.il    1. sweep checks (gmIdSw), 2. quantities (gmIdXy), 3. vector
+                     engine (gmIdVe), 4. backend: runs, jobs, results (gmIdSp)
+    gmIdWindows.il   1. shared: grid, frames, status area, menu (gmIdUi, gmIdStatus),
+                     2. plot dashboard (gmIdBd), 3. user guide (gmIdHelp),
+                     4. Characterization window (gmIdMain)
+  Updating: git pull (or replace scripts/ with the new one) and load
+  gmIdToolbox.il again (or restart Virtuoso). runs/ and settings.txt stay.
+
+State kept in the session (global tables; a reload keeps them)
+  gmIdLoaderState    scripts and Toolbox folders, load status
+  gmIdSetState       the settings read from and written to settings.txt
+  gmIdUiState        the last validated configuration ('config)
+  gmIdModelDiscoveryState  corners and sections per library, the last report
+  gmIdGeoState, gmIdGpState  sizing caches; the bench build in progress ('busy)
+  gmIdSpState        'results (the result bank), 'runs (runs by name), 'active
+                     (the run in progress), 'lastResult
+  gmIdMainState, gmIdBdState, gmIdHelpState  the windows' state
+  Windows: gmIdMainForm, gmIdBoardForm, gmIdHelpForm; menu gmIdToolboxMenu. The
+  form names carry the revision (gmIdMainForm_2_0_0), so a newer version replaces
+  an open window and keeps its fields.
+
+Windows
+  All three are 2-D forms 915 pixels wide: frames (hiCreateFrameField) from x 10 to
+  905, fields from x 22 to 893 in two columns of 428 pixels or three of 280,
+  125-pixel prompts, rows 34 pixels apart; five 171-pixel buttons. The status area
+  is a hypertext field: badge, message and, during a run, a 200-pixel bar whose
+  cells all have fixed widths; the percentage sits in one cell centred on the bar's
+  middle, each character coloured by the fill under it. Its height follows the
+  message (gmIdStatusLines, gmIdStatusFit: hiResizeField and hiSetFormSize); where
+  Virtuoso refuses, it keeps three lines. Advanced options hides its frame and
+  fields and moves the fields below it up by 124 pixels (hiOffsetFields).
+
+settings.txt
+  One line per field: main.<field> for the Characterization window (pdkLibrary,
+  targetLibrary = Bench library, nmosCell, pmosCell, runTag, resultsFolder, vdd,
+  vbsN, vbsP, widths, lengthGroups = Lengths, sweepStart, sweepStop, sweepStep,
+  stepKind, corner, deviceParams, modelFiles, spectreCommand, spectreMode,
+  advancedOptions) and board.runChoice, board.deviceChoice, board.xMetric,
+  board.yMetric, board.vddStop for the dashboard. An empty resultsFolder means the
+  default.
+
+One W/L, step by step
+  The run queue (gmIdSpState['active]) takes one job at a time: build the bench
+  (gmIdBuildGeometryPair: the run's cell or the scratch cell gmId_<run>_tmp), read
+  its netlist back and check it, write netlist/input.scs, start Spectre with
+  ipcBeginProcess, poll it with a 1 s timer (hiRegTimer), read the PSF data, check
+  every point, compute the quantities, write gmId_result.txt and run the golden
+  check. The windows follow the queue with their own 1 s timer.
+
+== 13. Devices, model files, corners and limits
+
+What is automatic (nothing to import by hand)
+  - The PDK's Spectre model files and sections: found from the PDK's own settings
+    in every session (gmIdDiscoverModels() prints what was found). When the PDK's
+    own default entry names another section (gpdk045: mc, Monte Carlo; gpdk180:
+    stat), the same file's tt section is used, or a typical section under another
+    name (NN, typ, nom); the discovery block prints "SECTION mc REPLACED BY tt".
+    Entries of other libraries opened in the session are left out. Without such
+    entries the model folder is searched: when several files declare both devices,
+    the one nearest the model folder (then named after the library, then with the
+    most includes) is used, with a NOTE; for tt a section NN, typ ... counts. If a
+    PDK keeps its models elsewhere, type them in Model files (section 4).
+  - The corners: the Corner list holds the first part of the section names
+    of the PDK's model files that names a corner (tt ss ff sf fs, NN typ nom tm,
+    snfp fnsp, wp ws wo wz ...), typical first; mc and stat (Monte Carlo) are not
+    corners. The corner can be anywhere in the name (top_tt is tt; a corner
+    after the first part counts when the file has that pattern for two corners or
+    more). A default list made for tt (for example tt, tt_25, tt_bip ...) becomes ss,
+    ss_25, ss_bip ... for ss (top_tt: top_ss); a section with no ss version stays
+    at tt (KEPT_SECTIONS, a NOTE) unless it holds the devices or is named like
+    them (tt_25 for nch_25): then this list cannot give ss (the folder search runs
+    instead). Model files typed in the window follow Corner the same way.
+  - Corner files: when the model files are too long or protected to read in full
+    (encrypted ones), the folder search uses the PDK's corner file: sections for two
+    corners or more, the corner's section including other files, all present (for
+    example corners.scs section top_tt). Ranked: declares both devices as far as read,
+    named like them, nearest the model folder, named after the library, most files
+    included, fewest name parts. A tie gives no plan and the block names the candidates
+    (CORNER_FILES_TIE); Spectre checks the devices at the first W/L
+    (RESULT=AUTO_CORNER_FILE_CANDIDATE).
+  - Section names match in any case (a default entry may say TOP_TT where the
+    file says top_tt; the plan uses the file's spelling). When the PDK's default
+    file has no section for the corner (top.scs: top_tt only), the corner file
+    beside it with the same section is used (corners.scs top_ss); the CIW says
+    whether its top_tt includes the same files.
+  - The Spectre program (Virtuoso's PATH) and ADE's Spectre mode.
+  - The operating-point values (gm, gds, cgg, vth, vdsat, ...) are the standard ones
+    Spectre reports for BSIM-type MOS models (primitive or inline subcircuit).
+  - The bench library is created and attached to the device library's technology.
+How the devices get their W and L (Device parameters, section 4)
+  - PDK callbacks (Automatic, tsmcN65 cells that follow nch_25's CDF: form
+    initializer tsmcCdfFormInitCB, w, wf, l, fingers, simM, calcDiff ..., one
+    callback function per cell). The PDK computes every derived instance parameter
+    (ad, as, pd, ps, nrd, nrs, sa, sb, sca ...) itself, and the deck gets the 16
+    instance parameters verified on nch_25, as ADE netlists them.
+  - Generic (Automatic, every other MOS cell of any PDK: gpdk045, gpdk180, tsmcN65
+    RF and other cells; or every cell with "Model, W and L only"). No PDK callback
+    runs. The deck writes the cell's model (its CDF model parameter, else its
+    Spectre componentName) with W, L and one finger (when the cell netlists a
+    finger count), under the names the cell's Spectre simInfo netlists them with
+    (w/l, W/L, wr/lr/nr ...; else the parameters whose prompts say width and
+    length). Every other instance parameter takes the model's default, as in
+    B. Murmann's techsweep: diffusion areas/perimeters, stress (sa, sb) and well
+    proximity (sca, scb, scc). gm/Id, gm/gds and gm/cgg barely change; Vth can
+    differ by a few mV where the PDK models those effects. The bench instance gets
+    W, L, one finger and m = 1 as plain properties (the schematic shows the size);
+    if the bench cannot be built, the deck is written from the settings.
+  - Terminals: four, by name (D/d/drain, G/gate, S/source, B/bulk/body/sub) or, if
+    the names do not tell, by the cell's Spectre termOrder (drain gate source
+    bulk); the deck writes them in termOrder order.
+  - Channel type: a name that says the other type (pch/pmos/pfet in the NMOS
+    list) is refused; any other is accepted, and the first W/L checks the signs
+    of Id and Vgs.
+  - The bench drawing's expectations of the symbol pins (with an automatic fallback).
+
+Current limits
+  - Simulated in Virtuoso IC25.1: tsmcN65 nch_25/pch_25, nch/pch and
+    nmos_rf/pmos_rf (the RF cells by model, W and L; their sizes are limited by
+    the model's bins), gpdk045 nmos1v/pmos1v, gpdk180 nmos/pmos. tsmcN28
+    nch_mac/pch_mac: model files and corners found (Validate), not yet simulated.
+    Another PDK: check the first run (gmIdDeviceReport() shows what the Toolbox
+    sees in a cell).
+  - Refused: devices with more than four terminals; cells with no Spectre simInfo,
+    no model name, no recognizable width/length (FinFETs: nfin), or widths not in
+    meters. gmIdDeviceReport(...) writes what the Toolbox sees in a cell.
+  - A model that is a (non-inline) subcircuit keeps its transistor's operating
+    point inside it: the W/L fails with a message, never with wrong numbers.
+  - Diode-connected bench: Vds = Vgs at every point, so gm/gds describes a
+    diode-connected device, not a device held at a fixed Vds. Checks below
+    |Vgs| = VDD fail a W/L; beyond VDD the first failing sample ends the data
+    (plots and CSV stop there). The diode and body checks allow 1 mV + 5% of
+    |Vgs| after the first sample (Id*R of a model's series resistances).
+  - One corner per run (Corner, or the sections typed in Model files), 27 C, one
+    finger, m = 1.
+  - One current range for all widths (each width covers a different part of
+    weak-to-strong inversion).
+  - To simulate a W/L of an existing run again, use a new run name (or delete the
+    run): a run never re-simulates a W/L that passed.
+
+Planned (to be decided)
+  - Operating points inside subcircuit models (RF devices).
+  - Fixed-Vds lookup tables: gate swept, drain and body held at chosen voltages (the
+    standard gm/Id lookup-table experiment).
+  - Current range scaled per width.
+
+Version 2.0.0 (December 2026) is the first public release.
