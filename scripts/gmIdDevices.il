@@ -205,7 +205,7 @@ procedure(gmIdBcRequireSchematicApis()
 )
 
 ; ---------------------------------------------------------------------------
-; Drawing 1.1: designer style
+; The designer-style drawing
 ; ---------------------------------------------------------------------------
 
 procedure(gmIdBcDrawingRevision()
@@ -966,7 +966,7 @@ procedure(gmIdGeoExpect(cdfData name expected)
 )
 
 ; ---------------------------------------------------------------------------
-; Revision 0.5: simInfo, CDF values and SI text (every device)
+; simInfo, CDF values and SI text (every device)
 ; ---------------------------------------------------------------------------
 
 ; A simInfo name (a symbol in Virtuoso; a string in some PDKs) as a string.
@@ -1127,11 +1127,11 @@ procedure(gmIdGeoSiText(value)
 )
 
 ; ---------------------------------------------------------------------------
-; Revision 0.6: the PDK adapter (tsmcN65 only) and channel names
+; The PDK adapter (tsmcN65 only) and channel names
 ; ---------------------------------------------------------------------------
 
-; The PDK adapter a cell's CDF calls for: "tsmc" or nil (0.6: the Cadence
-; GPDK one of 0.5 is gone; those cells are generic).
+; The PDK adapter a cell's CDF calls for: "tsmc" or nil (every other cell,
+; GPDK ones included, is generic).
 procedure(gmIdGeoFamily(cdfData)
   cond(
     (!cdfData nil)
@@ -1159,7 +1159,7 @@ procedure(gmIdGeoChannel(cell)
 )
 
 ; ---------------------------------------------------------------------------
-; The tsmcN65 MOS family (revision 0.4, widened in 0.5)
+; The tsmcN65 MOS family
 ; ---------------------------------------------------------------------------
 ; nch_25/pch_25 and the cells like them. Their CDF contract: form
 ; initializer tsmcCdfFormInitCB, no done procedure, the parameters of
@@ -1270,7 +1270,7 @@ procedure(gmIdGeoTsmcProblem(lib cell cdfData)
 )
 
 ; ---------------------------------------------------------------------------
-; Revision 0.6: terminals of any MOS cell
+; Terminals of any MOS cell
 ; ---------------------------------------------------------------------------
 
 unless(boundp('gmIdGeoState) && gmIdGeoState
@@ -1423,7 +1423,7 @@ procedure(gmIdGeoDeckNodes(lib cell roleNets)
 )
 
 ; ---------------------------------------------------------------------------
-; Revision 0.6: the generic deck statement (model, W and L)
+; The generic deck statement (model, W and L)
 ; ---------------------------------------------------------------------------
 
 ; The model (or subcircuit) a cell netlists: its CDF model parameter's
@@ -1567,7 +1567,7 @@ procedure(gmIdGeoGenericProblem(lib cell cdfData)
 )
 
 ; ---------------------------------------------------------------------------
-; Revision 0.6: how each cell is sized, and the checks of a pair (Validate)
+; How each cell is sized, and the checks of a pair (Validate)
 ; ---------------------------------------------------------------------------
 
 ; "callbacks" (the tsmcN65 contract), "generic", or nil when the Toolbox
@@ -1778,7 +1778,7 @@ procedure(gmIdGeoReportModels(lib nCell pCell)
     cfg['nmosCell] = nCell
     cfg['pmosCell] = pCell
     printf("\n== Model files: the session's Spectre defaults and the discovery for corner tt\n")
-    ; The full lists (discovery 0.9 prints them compactly at Validate)
+    ; The full lists (Validate prints them compactly)
     outcome = errset(gmIdMdDiscover(cfg "tt" t) t)
     ; The corners the Characterization window's Corner list offers (read again),
     ; also when the discovery failed
@@ -1899,7 +1899,7 @@ procedure(gmIdGeoCdfParamMatches(actualParam expectedParam context)
 )
 
 ; Store a mirror's values on the instance: the mandatory ones and any that
-; differ (0.5: the mandatory list is the caller's; the tsmcN65 one by default).
+; differ (the mandatory list is the caller's; the tsmcN65 one by default).
 procedure(gmIdGeoPersist(inst source mirror @optional mandatory)
   let((param nativeParam propertyType name value prop count
        actualValue actualType context)
@@ -1955,7 +1955,7 @@ procedure(gmIdGeoPersist(inst source mirror @optional mandatory)
   )
 )
 
-; The tsmcN65 MOS sizing (0.4; The model is the cell's CDF default).
+; The tsmcN65 MOS sizing (the model is the cell's CDF default).
 procedure(gmIdGeoTsmcSetup(inst cfg)
   let((source cdfgData cdfgForm callbackName pair widthValue lengthValue result
        name value oldWidth oldDiff changedDiff fresh expectedParam actualParam
@@ -2050,7 +2050,7 @@ procedure(gmIdGeoTsmcSetup(inst cfg)
 )
 
 ; ---------------------------------------------------------------------------
-; Revision 0.6: the generic way (any PDK): no callbacks
+; The generic way (any PDK): no callbacks
 ; ---------------------------------------------------------------------------
 ; The deck statement depends on W, L and the cell's CDF alone. The bench
 ; instance gets the same size as plain instance properties, so that the
@@ -2231,7 +2231,7 @@ unless(gmIdGpState['byLCV]
 procedure(gmIdGpBaseConfig()
   let((cfg)
     unless(boundp('gmIdUiState) && gmIdUiState['config]
-      error("gmId geometry pairs: Validate the configuration form first.\n"))
+      error("gmId geometry pairs: press Validate in the Characterization window first.\n"))
     cfg = gmIdUiState['config]
     unless(listp(cfg['geometryPairs]) && cfg['geometryPairs]
       error("gmId geometry pairs: validated geometry list is missing.\n"))

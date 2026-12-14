@@ -1774,7 +1774,7 @@ procedure(gmIdMdDiscover(cfg corner @optional verbose)
                 if(member(child allPaths) || length(allPaths) < 140 then
                   queued[child] = t
                   unless(member(child allPaths) allPaths = append(allPaths list(child)))
-                  ; After the files already waiting (1.0: before them)
+                  ; After the files already waiting
                   queue = append(queue list(child))
                 else budget['limited] = t)))
           else
@@ -1878,7 +1878,7 @@ procedure(gmIdMdDiscover(cfg corner @optional verbose)
 procedure(gmIdDiscoverModels(@optional corner)
   let((cfg result)
     unless(boundp('gmIdUiState) && gmIdUiState['config]
-      error("gmId models: load the App and Validate selected PDK/devices first.\n"))
+      error("gmId models: press Validate in the Characterization window first (gm/Id Toolbox > Characterization...); gmIdDiscoverModels() uses its device library and cells.\n"))
     cfg = gmIdUiState['config]
     unless(corner corner = gmIdMdConfigCorner(cfg))
     gmIdModelDiscoveryState['lastReport] = nil
@@ -2089,13 +2089,16 @@ procedure(gmIdMdTypedPlan(rows corner @optional identifiers roots)
   )
 )
 
-; Used only by the new owned netlist test. Copy values, never shared DB handles.
-; For the configuration's corner (cfg['corner], the Characterization window's
+; The configuration's corner (cfg['corner], the Characterization window's
 ; Corner; tt when it has none).
 procedure(gmIdMdConfigCorner(cfg)
   if(stringp(cfg['corner]) && cfg['corner] != "" then cfg['corner] else "tt")
 )
 
+; The model plan of a configuration at its corner: list(path [section]) rows,
+; copied from the last discovery report when it is for the same library,
+; cells, corner and unchanged files, else from a new discovery; nil when
+; there is none.
 procedure(gmIdModelPlanForConfig(cfg)
   let((report entries row path result libObj valid info corner)
     corner = gmIdMdConfigCorner(cfg)

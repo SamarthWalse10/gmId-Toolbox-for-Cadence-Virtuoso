@@ -135,7 +135,7 @@ procedure(gmIdSwCheckInput(directory record)
     foreach(key list("start" "stop" "step")
       value = gmIdGeoNumber(params[key] key)
       unless(gmIdGeoCloseNumber(value record[concat(key)])
-        error("gmId sweep: generated dc.%s differs from bounded smoke range.\n" key)))
+        error("gmId sweep: generated dc.%s differs from the run's sweep.\n" key)))
     params = gmIdSwParameters(car(found["parameters"]) 1 "parameters")
     unless(gmIdGeoCloseNumber(gmIdGeoNumber(params["Idc"] "Idc") record['start])
       error("gmId sweep: generated Idc initial value differs.\n"))
@@ -157,7 +157,8 @@ procedure(gmIdSwCheckInput(directory record)
       when(port close(port)))
     unless(includeSeen
       error("gmId sweep: generated input does not include the owned OP save file.\n"))
-    printf("  SWEEP_INPUT_PASS=%L; 10 points, 27 C, explicit swept OP saves.\n" path)
+    printf("  SWEEP_INPUT_PASS=%L; %d linear points, 27 C, explicit swept OP saves.\n"
+      path record['pointCount])
     path
   )
 )
@@ -725,25 +726,6 @@ procedure(gmIdSpSameFolder(a b)
       unless(ra ra = a)
       unless(rb rb = b)
       ra == rb)
-  )
-)
-
-; Results in memory that were read from `folder` point at their old place
-; (CSV exports go beside the PSF data): forget them, so that they are read
-; again from where they are now when they are needed.
-procedure(gmIdSpForgetFolder(folder)
-  let((prefix key result dropped)
-    prefix = strcat(folder "/")
-    dropped = 0
-    foreach(key getq(gmIdSpState['results] ?)
-      result = gmIdSpState['results][key]
-      when(result && stringp(result['psfDirectory]) &&
-           strlen(result['psfDirectory]) > strlen(prefix) &&
-           substring(result['psfDirectory] 1 strlen(prefix)) == prefix
-        remove(key gmIdSpState['results])
-        dropped = dropped + 1))
-    when(dropped > 0 gmIdSpState['lastResult] = nil)
-    dropped
   )
 )
 
@@ -1457,9 +1439,10 @@ procedure(gmIdSpUserModels(text)
   )
 )
 
-; Current grid. Linear: start, stop, step in A, the rules of the verified
-; range driver. Log: perDecade points per decade, Idc = start*10^(k/N);
-; stop must be on that grid (e.g. 0.5u..5m at 100/dec = 401 points).
+; Current grid. Linear: start, stop, step in A (a stop between grid points
+; ends the sweep at the last one below it). Log: perDecade points per
+; decade, Idc = start*10^(k/N); stop must be on that grid (e.g. 0.5u..5m at
+; 100/dec = 401 points).
 procedure(gmIdSpSpec(startValue stopValue stepValue @optional perDecade)
   let((intervals count endpoint spec)
     gmIdSwReal(startValue "sweep start")
@@ -1487,7 +1470,10 @@ procedure(gmIdSpSpec(startValue stopValue stepValue @optional perDecade)
       gmIdSwReal(stepValue "sweep step")
       unless(stepValue > 0.0 error("gmId backend: the step must be positive.\n"))
       intervals = 1.0 * (stopValue - startValue) / stepValue
-      unless(intervals >= 1.0 - 1.0e-8 && intervals <= 99999.0 + 1.0e-8
+      unless(intervals >= 1.0 - 1.0e-8
+        error("gmId backend: the step %s is larger than Stop - Start (%s): it gives fewer than 2 sweep points. Use a smaller step.\n"
+          gmIdSpCurrentText(stepValue) gmIdSpCurrentText(stopValue - startValue)))
+      unless(intervals <= 99999.0 + 1.0e-8
         error("gmId backend: %.0f sweep points requested; the native vector engine allows 2..100000 per W/L. Increase the step, or choose Log (pts/decade).\n"
           intervals + 1.0))
       count = 1 + round(intervals)
@@ -1499,7 +1485,8 @@ procedure(gmIdSpSpec(startValue stopValue stepValue @optional perDecade)
         endpoint = startValue + (count - 1) * stepValue
         spec['requestedStop] = 1.0 * stopValue)
       unless(count >= 2
-        error("gmId backend: the step is larger than stop - start.\n"))
+        error("gmId backend: the step %s is larger than Stop - Start (%s): it gives fewer than 2 sweep points. Use a smaller step.\n"
+          gmIdSpCurrentText(stepValue) gmIdSpCurrentText(stopValue - startValue)))
       spec['gridType] = "linear"
       spec['step] = 1.0 * stepValue
       spec['stop] = if(spec['requestedStop] then 1.0 * endpoint else 1.0 * stopValue)
@@ -1560,7 +1547,7 @@ procedure(gmIdSpTrace(job event @optional detail)
 )
 
 ; The four wrappers below send printf output to a per-W/L log file so the CIW
-; stays short (the same poport pattern the verified range driver used).
+; stays short.
 ; Errors still reach the CIW through the caller's errset.
 procedure(gmIdSpBuildLogged(job cfg)
   let((port lcv)
@@ -2779,7 +2766,7 @@ procedure(gmIdSpVddNote(result)
 
 ; "4.06 mA (NMOS, up to 3.1%)": the first current from which the
 ; channel current is below Idc (current through the gate or bulk at high
-; bias, vector engine v0.3), and the largest share lost, or nil.
+; bias), and the largest share lost, or nil.
 procedure(gmIdSpLostNote(result)
   let((key device parts)
     foreach(key list('M0 'M1)
@@ -2794,7 +2781,7 @@ procedure(gmIdSpLostNote(result)
 )
 
 ; "4.9 mA (PMOS: gm not positive)": where a device's valid data end
-; beyond |Vgs| = VDD (vector engine v0.4), or nil.
+; beyond |Vgs| = VDD, or nil.
 procedure(gmIdSpInvalidNote(result)
   let((key device parts)
     foreach(key list('M0 'M1)
@@ -3451,7 +3438,7 @@ procedure(gmIdSpCsvWrite(path results key)
           cgg = gmIdSpRawVector(device "cgg")
           width = 1.0 * car(result['geometry])
           lengthValue = 1.0 * cadr(result['geometry])
-          ; The device's valid samples (vector engine v0.4)
+          ; The device's valid samples
           n = gmIdSpValidCount(result device)
           for(i 0 n - 1
             fprintf(port "%g,%g,%g,%g,%g,%g,%g,%g\n" lengthValue width abs(drGetElem(id i))

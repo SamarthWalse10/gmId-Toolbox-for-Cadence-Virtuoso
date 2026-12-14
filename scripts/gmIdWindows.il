@@ -456,11 +456,13 @@ procedure(gmIdBdFormReady()
 procedure(gmIdBdStatusTop() 454)
 
 ; kind: 'normal (information), 'attention (red "!") or 'success (green "OK").
-procedure(gmIdBdStatus(message @optional (kind 'normal))
+; ciwText: what the CIW gets instead of the message (when the message
+; repeats an *Error* the CIW already shows).
+procedure(gmIdBdStatus(message @optional (kind 'normal) ciwText)
   gmIdBdState['message] = message
   gmIdBdState['messageKind] = kind
   gmIdBdShowStatus()
-  printf("gmId dashboard: %s\n" message)
+  printf("gmId dashboard: %s\n" if(stringp(ciwText) then ciwText else message))
   t
 )
 
@@ -717,7 +719,7 @@ procedure(gmIdBdDisplayUnits(wave xSpec ySpec)
 ; One table per panel: 'label 'waves 'legends 'strips 'title 'shortened.
 ; limit = t: each curve stops before its first sample with |Vgs| > VDD.
 ; Every curve stops before the end of its device's valid data
-; (device['invalidFrom], vector engine v0.4), ticked or not ('cut).
+; (device['invalidFrom]), ticked or not ('cut).
 procedure(gmIdBdBuildPanels(targets panels xSpec ySpec context repeated @optional limit)
   let((panel deviceKeys traces item trace built waves legends strips
        withDevice drawn wave from shortened dropped owner device cut invalid)
@@ -887,7 +889,7 @@ procedure(gmIdBdPrepareWindow(newGraph count record)
             (count == 1 || gmIdBdState['windowRevision] == gmIdToolboxRevision())
     when(reuse
       unless(awvClearPlotWindow(window)
-        error("gmId dashboard: could not clear its graph %L; press New graph.\n" window))
+        error("gmId dashboard: could not clear its graph %L; press Plot in new window.\n" window))
       numbers = gmIdBdFitSubwindows(window count)
       ; a graph that cannot drop its second subwindow is replaced
       unless(numbers || count > 1 reuse = nil))
@@ -1043,8 +1045,17 @@ procedure(gmIdBdRun(newGraph record)
   )
 )
 
+; A failure's reason for the status area (gmIdErrorText(), read right
+; after the errset that caught it), or where to read it.
+procedure(gmIdBdReason(problem)
+  cond(
+    (!stringp(problem) "see the CIW error just above.")
+    (pcreMatchp("[.!?]$" problem) problem)
+    (t strcat(problem ".")))
+)
+
 procedure(gmIdBdPlot(@optional (newGraph nil))
-  let((record outcome)
+  let((record outcome problem)
     cond(
       (gmIdBdState['busy] nil)
       (!gmIdBdFormReady()
@@ -1056,6 +1067,7 @@ procedure(gmIdBdPlot(@optional (newGraph nil))
         record['status] = "PREPARING"
         gmIdBdState['lastAttempt] = record
         outcome = errset(gmIdBdRun(newGraph record) t)
+        problem = unless(outcome gmIdErrorText())
         gmIdBdLayoutEnd()
         gmIdBdState['busy] = nil
         if(outcome then
@@ -1065,8 +1077,9 @@ procedure(gmIdBdPlot(@optional (newGraph nil))
           record['failedAt] = record['status]
           record['status] = "PLOT_FAILED"
           gmIdBdState['armed] = nil
-          gmIdBdStatus("Plot failed: see the CIW error just above. Change the selection, or press Plot or New graph to retry."
-            'attention)
+          gmIdBdStatus(sprintf(nil "Plot failed: %s Change the selection, or press Plot or Plot in new window to retry."
+            gmIdBdReason(problem)) 'attention
+            when(problem "Plot failed (the *Error* above)."))
           nil)))
   )
 )
@@ -1141,15 +1154,17 @@ procedure(gmIdBdLengthsSettled(serial)
 )
 
 procedure(gmIdBdRunChanged()
-  let((outcome)
+  let((outcome problem)
     when(gmIdBdFormReady() && !gmIdBdState['busy]
       gmIdBdState['busy] = t
       outcome = errset(gmIdBdSelectRun(gmIdBoardForm->runChoice->value) t)
+      problem = unless(outcome gmIdErrorText())
       gmIdBdState['busy] = nil
       gmIdBdRemember()
       cond(
         (!outcome
-          gmIdBdStatus("Could not show this run: see the CIW error just above." 'attention))
+          gmIdBdStatus(strcat("Could not show this run: " gmIdBdReason(problem)) 'attention
+            when(problem "Could not show this run (the *Error* above).")))
         (car(outcome) gmIdBdPlot())))
     t
   )
@@ -1162,8 +1177,9 @@ procedure(gmIdBdAllLengths()
     items = gmIdBdState['items]
     when(gmIdBdFormReady() && !gmIdBdState['busy] && items
       gmIdBdState['busy] = t
-      gmIdBdSetLengths(items['labels] items['labels])
-      gmIdBdState['busy] = nil
+      ; busy is cleared even after an error, so the dashboard stays usable
+      unwindProtect(gmIdBdSetLengths(items['labels] items['labels])
+        gmIdBdState['busy] = nil)
       gmIdBdPlot())
     t
   )
@@ -1182,7 +1198,7 @@ procedure(gmIdBdSelectedRun()
 
 ; nmos_LUT.csv / pmos_LUT.csv of the selected run (all its W/L).
 procedure(gmIdBdExportCsv()
-  let((outcome tag folder)
+  let((outcome tag folder problem)
     tag = gmIdBdSelectedRun()
     cond(
       (gmIdBdState['busy] nil)
@@ -1190,13 +1206,15 @@ procedure(gmIdBdExportCsv()
       (t
         gmIdBdState['busy] = t
         outcome = errset(gmIdExportCsv(tag) t)
+        problem = unless(outcome gmIdErrorText())
         gmIdBdState['busy] = nil
         if(outcome then
           folder = car(outcome)
           gmIdBdStatus(sprintf(nil "Run %s exported: %s/nmos_LUT.csv and pmos_LUT.csv." tag folder)
             'success)
         else
-          gmIdBdStatus("CSV export failed: see the CIW error just above." 'attention))
+          gmIdBdStatus(strcat("CSV export failed: " gmIdBdReason(problem)) 'attention
+            when(problem "CSV export failed (the *Error* above).")))
         folder))
   )
 )
@@ -1226,10 +1244,11 @@ procedure(gmIdBdDeleteRun()
 )
 
 procedure(gmIdBdDeleteConfirmed(tag)
-  let((outcome window)
+  let((outcome window problem)
     unless(gmIdBdState['busy]
       gmIdBdState['busy] = t
       outcome = errset(gmIdDeleteRun(tag gmIdBdRoot()) t)
+      problem = unless(outcome gmIdErrorText())
       gmIdBdState['busy] = nil
       if(outcome then
         ; the dashboard's graph no longer shows a run that exists
@@ -1242,8 +1261,9 @@ procedure(gmIdBdDeleteConfirmed(tag)
         gmIdBdStatus(sprintf(nil "Run %s deleted: results folder, bench cell(s) and results in memory." tag)
           'success)
       else
-        gmIdBdStatus(sprintf(nil "Run %s was not deleted completely: see the CIW error just above." tag)
-          'attention)))
+        gmIdBdStatus(sprintf(nil "Run %s was not deleted (or not completely): %s" tag
+          gmIdBdReason(problem)) 'attention
+          when(problem sprintf(nil "Run %s was not deleted (or not completely; the *Error* above)." tag)))))
     t
   )
 )
@@ -1426,12 +1446,13 @@ procedure(gmIdBdOpen(tag)
 ; Open (or refresh) the dashboard. selection: a run name or a result key
 ; ("run_03/W5u_L280n"); default: see gmIdBdOpen().
 procedure(gmIdShowDashboard(@optional selection)
-  let((outcome)
+  let((outcome problem)
     if(gmIdBdState['busy] then
       nil
     else
       gmIdBdState['busy] = t
       outcome = errset(gmIdBdOpen(gmIdBdTagOf(selection)) t)
+      problem = unless(outcome gmIdErrorText())
       gmIdBdState['busy] = nil
       when(gmIdBdFormReady()
         hiDisplayForm(gmIdBoardForm)
@@ -1440,7 +1461,8 @@ procedure(gmIdShowDashboard(@optional selection)
       cond(
         (!outcome
           gmIdBdState['armed] = nil
-          gmIdBdStatus("Could not show this run: see the CIW error just above." 'attention)
+          gmIdBdStatus(strcat("Could not show this run: " gmIdBdReason(problem)) 'attention
+            when(problem "Could not show this run (the *Error* above)."))
           nil)
         (car(outcome) gmIdBdPlot())
         (t nil)))
@@ -1820,7 +1842,7 @@ procedure(gmIdMainFormReady()
 ; Status area and progress
 ; ---------------------------------------------------------------------------
 
-; kind: 'normal (no shade), 'attention (light red), 'success (light green).
+; kind: 'normal (no badge), 'attention (red "!"), 'success (green "OK").
 ; ciwText: what the CIW gets instead of the message (when the message
 ; repeats an *Error* the CIW already shows).
 procedure(gmIdMainStatus(message @optional (kind 'normal) ciwText)
@@ -1878,8 +1900,8 @@ procedure(gmIdMainDirty()
     gmIdMainState['plan] = nil
     when(gmIdMainFormReady()
       gmIdMainForm->summaryField->value = "Settings changed: press Validate.")
-    ; Once per series of changes, not once per field (the CIW of
-    ; 7 Dec showed nine such lines in a row)
+    ; Once per series of changes, not once per field (the CIW would
+    ; otherwise get one such line per edited field)
     unless(gmIdMainState['status] == "Settings changed: press Validate (Build and run validates too)."
       gmIdMainStatus("Settings changed: press Validate (Build and run validates too)." 'attention))
     unless(gmIdSpState['active] gmIdMainState['showProgress] = nil)

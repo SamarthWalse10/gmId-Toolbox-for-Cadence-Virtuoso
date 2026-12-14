@@ -42,14 +42,31 @@ procedure(gmIdLoaderFiles()
   list("gmIdSupport.il" "gmIdModels.il" "gmIdDevices.il" "gmIdEngine.il" "gmIdWindows.il")
 )
 
+; The "*Error* ..." text of the error errset caught last (errset.errset),
+; or nil. (gmIdErrorText() of gmIdSupport.il, which may not be loaded yet.)
+procedure(gmIdLoaderErrorText()
+  let((name info data text)
+    name = stringToSymbol("errset.errset")
+    info = when(boundp(name) symeval(name))
+    data = when(listp(info) && length(info) >= 5 nth(4 info))
+    foreach(item cond((stringp(data) list(data)) (listp(data) data) (t nil))
+      when(!text && stringp(item) text = item))
+    text
+  )
+)
+
 ; Load one file; what it prints goes to logPort. Returns errset's outcome.
+; An error is printed in the CIW and written to logPort too.
 procedure(gmIdLoadOne(path logPort)
-  let((outcome)
+  let((outcome text)
     if(logPort then
       let((poport)
         poport = logPort
         fprintf(logPort "\n----- %s -----\n" path)
         outcome = errset(load(path) t))
+      unless(outcome
+        text = gmIdLoaderErrorText()
+        fprintf(logPort "\n%s\n" if(text then text else "*Error* (see the CIW)")))
     else
       outcome = errset(load(path) t))
     outcome
@@ -91,7 +108,8 @@ procedure(gmIdLoad(scripts @optional (showForm t))
     when(failed
       gmIdLoaderState['status] = "LOAD_FAILED"
       gmIdLoaderState['failedFile] = failed
-      error("gm/Id Toolbox: loading stopped at %L. The error is in %L.\n" failed logPath))
+      error("gm/Id Toolbox: loading stopped at %L. The error is printed above%s.\n" failed
+        if(logPort then sprintf(nil " and at the end of %s" logPath) else "")))
     gmIdLoaderState['status] = "READY"
     printf("gm/Id Toolbox %s READY. Folder %s (runs/, settings.txt, load.log).\n"
       gmIdToolboxRevision() folder)

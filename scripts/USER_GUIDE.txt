@@ -487,9 +487,9 @@ Buttons (left to right)
   Refresh runs        Read the results folder again (after a run made elsewhere).
 Status area    What was drawn ("gm/gds vs gm/Id: run_01, 3 lengths, Both (PMOS |
                NMOS), 6 curve(s)."); a red "!" badge when something needs
-               attention (a plot that failed, no length selected), a green "OK"
-               badge after an export or a delete. It grows with a long message, as
-               in the Characterization window.
+               attention (a plot, export or delete that failed: the message says
+               why), a green "OK" badge after an export or a delete. It grows
+               with a long message, as in the Characterization window.
 Close hides the dashboard; Help opens this guide. Run, Device, X axis, Y axis and
 the |Vgs| box are kept for your next session; the Lengths list always starts with
 the default selection.
@@ -550,7 +550,7 @@ Reading the standard charts (one width, several lengths, X axis = gm/Id)
   Y = gm/cgg   speed versus efficiency: shorter L and lower gm/Id are faster.
   Moving left (lower gm/Id) means stronger inversion: faster but less efficient.
 
-Sizing example (numbers read from this PDK's curves)
+Sizing example (illustrative numbers; read yours from your own curves)
   Wanted: an NMOS with gm = 1 mS, L = 0.58 um, chosen gm/Id = 15 1/V.
     Id = gm / (gm/Id) = 1 mS / 15 = 66.7 uA.
     The W = 30 um, L = 0.58 um curve gives Id/W of about 1.6 A/m at gm/Id = 15.
@@ -892,12 +892,13 @@ settings.txt
   default.
 
 One W/L, step by step
-  The run queue (gmIdSpState['active]) takes one job at a time: build the bench
-  (gmIdBuildGeometryPair: the run's cell or the scratch cell gmId_<run>_tmp), read
-  its netlist back and check it, write netlist/input.scs, start Spectre with
-  ipcBeginProcess, poll it with a 1 s timer (hiRegTimer), read the PSF data, check
-  every point, compute the quantities, write gmId_result.txt and run the golden
-  check. The windows follow the queue with their own 1 s timer.
+  The run queue (gmIdSpState['active]) takes one job at a time on short timer
+  ticks (hiRegTimer): build the bench (gmIdBuildGeometryPair: the run's cell or
+  the scratch cell gmId_<run>_tmp) and read the saved schematic back, write and
+  check netlist/input.scs, start Spectre with ipcBeginProcess (its exit callback
+  wakes the queue; nothing polls Spectre), read the PSF data, check every point,
+  compute the quantities, write gmId_result.txt and run the golden check. The
+  windows follow the queue with their own 1 s timer.
 
 == 13. Devices, model files, corners and limits
 
