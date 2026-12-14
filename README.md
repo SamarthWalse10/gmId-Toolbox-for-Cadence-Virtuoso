@@ -213,25 +213,9 @@ reported in the CIW and the run goes on with the others. For another PDK, check
 your first run; `gmIdDeviceReport()` in the CIW shows what the Toolbox sees in a
 cell.
 
-## Questions and problems
-
-Open an issue on the
-[Issues page](https://github.com/SamarthWalse10/gmId-Toolbox-for-Cadence-Virtuoso/issues)
-with the CIW lines, `load.log` (if loading failed) or the W/L's `gmId_detail.log`
-and `psf/spectre.out`, and for a device problem the file `gmIdDeviceReport()`
-writes. Leave out anything your PDK licence does not let you share, such as
-model files or model parameters.
-
-## Author
-
-Samarth Walse ([SamarthWalse10](https://github.com/SamarthWalse10))
-
 ## License
 
-Copyright (c) 2026 Samarth Walse. All rights reserved.
-
-No license is granted; contact the author for permission to use, copy or modify
-the code.
+This project is intended for **educational and research** purposes. When using proprietary PDK data or characterization files, ensure compliance with the respective PDK licensing and distribution agreements.
 
 ## Acknowledgements
 
