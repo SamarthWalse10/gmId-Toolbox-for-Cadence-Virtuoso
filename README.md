@@ -196,11 +196,22 @@ section 9). Without that file there is simply no golden check.
 
 ## Tested with
 
-Simulated in Virtuoso IC25.1: tsmcN65 (nch_25/pch_25, nch/pch, and nmos_rf/pmos_rf
-by model, W and L), gpdk045 (nmos1v/pmos1v) and gpdk180 (nmos/pmos). tsmcN28
-(nch_mac/pch_mac): model files and corners are found; not yet simulated. For
-another PDK, check your first run; `gmIdDeviceReport()` in the CIW shows what the
-Toolbox sees in a cell.
+Simulated in Virtuoso IC25.1 with Spectre 25.1 at the typical, slow and fast
+corners (tt, ss and ff, or the PDK's own names for them): 12 NMOS/PMOS pairs in
+five PDKs, 36 runs.
+
+| PDK | Process | NMOS / PMOS cells |
+| --- | --- | --- |
+| gpdk045 | Cadence generic 45 nm | nmos1v / pmos1v, nmos2v / pmos2v |
+| gpdk180 | Cadence generic 180 nm | nmos / pmos, nmoshv / pmoshv |
+| tsmc18 | TSMC 180 nm | nmos2v / pmos2v, rfnmos2v / rfpmos2v |
+| tsmcN28 | TSMC 28 nm | nch_dnw_mac / pch_mac, nch_18_dnw_mac / pch_18_mac, nmos_rf_nw / pmos_rf_nw |
+| tsmcN65 | TSMC 65 nm | nch / pch, nch_25 / pch_25, nmos_rf / pmos_rf |
+
+RF cells take only the sizes their model's bins cover; a W/L outside them is
+reported in the CIW and the run goes on with the others. For another PDK, check
+your first run; `gmIdDeviceReport()` in the CIW shows what the Toolbox sees in a
+cell.
 
 ## Questions and problems
 

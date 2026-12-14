@@ -97,13 +97,12 @@ What it changes, and what it never touches
 
 Scope
   Devices: four-terminal MOS cells of any PDK. tsmcN65 cells with nch_25's CDF
-  (nch_25 / pch_25 tested in Virtuoso; core nch/pch, LVT, HVT, 3.3 V, _mac ...) are
-  sized through their PDK callbacks; any other cell (gpdk045 nmos1v/pmos1v, gpdk180
-  nmos/pmos, tsmcN65 RF cells, tsmcN28 nch_mac/pch_mac, other PDKs) by its model, W
-  and L. The process corners found in the PDK's model files (the typical one by
-  default); 27 C; one finger; multiplier 1; a log-spaced (N points per decade) or
-  linear current grid of 2..100000 points. Section 13 says what is automatic and
-  what each way needs.
+  (nch_25 / pch_25, core nch/pch, LVT, HVT, 3.3 V, _mac ...) are sized through
+  their PDK callbacks; any other cell (gpdk045, gpdk180, tsmcN65 RF cells, other
+  PDKs) by its model, W and L. The process corners found in the PDK's model files
+  (the typical one by default); 27 C; one finger; multiplier 1; a log-spaced (N
+  points per decade) or linear current grid of 2..100000 points. Section 13 says
+  what is automatic, what each way needs and which cells were tested.
 
 == 2. Installation, folders and files
 
@@ -236,8 +235,8 @@ clears the previous plan (the status area shows a red "!" badge until the next
 Validate). Every field is kept for your next Virtuoso session (section 5).
 
 Frame "Devices"
-Device library   PDK library that holds the transistors (tsmcN65, gpdk045, gpdk180,
-                 tsmcN28 or any other). Changing it refreshes the NMOS/PMOS lists
+Device library   PDK library that holds the transistors (tsmcN65, tsmcN28, tsmc18,
+                 gpdk045, gpdk180 or any other). Changing it refreshes the NMOS/PMOS lists
                  (also re-read whenever the window is shown) and the Corner list,
                  and selects nch_25/pch_25, else the first cells whose names say n-
                  and p-channel. Validate checks both cells (section 13); a cell the
@@ -965,10 +964,15 @@ How the devices get their W and L (Device parameters, section 4)
   - The bench drawing's expectations of the symbol pins (with an automatic fallback).
 
 Current limits
-  - Simulated in Virtuoso IC25.1: tsmcN65 nch_25/pch_25, nch/pch and
-    nmos_rf/pmos_rf (the RF cells by model, W and L; their sizes are limited by
-    the model's bins), gpdk045 nmos1v/pmos1v, gpdk180 nmos/pmos. tsmcN28
-    nch_mac/pch_mac: model files and corners found (Validate), not yet simulated.
+  - Simulated in Virtuoso IC25.1 at the typical, slow and fast corners (tt, ss,
+    ff or the PDK's names for them; 12 NMOS/PMOS pairs in five PDKs, 36 runs):
+      gpdk045   nmos1v/pmos1v, nmos2v/pmos2v
+      gpdk180   nmos/pmos, nmoshv/pmoshv
+      tsmc18    nmos2v/pmos2v, rfnmos2v/rfpmos2v
+      tsmcN28   nch_dnw_mac/pch_mac, nch_18_dnw_mac/pch_18_mac,
+                nmos_rf_nw/pmos_rf_nw
+      tsmcN65   nch/pch, nch_25/pch_25, nmos_rf/pmos_rf
+    RF cells take only the sizes their model's bins cover (CMI-2440, section 10).
     Another PDK: check the first run (gmIdDeviceReport() shows what the Toolbox
     sees in a cell).
   - Refused: devices with more than four terminals; cells with no Spectre simInfo,
